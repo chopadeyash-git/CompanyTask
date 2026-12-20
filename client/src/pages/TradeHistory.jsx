@@ -87,7 +87,7 @@ export default function TradeHistory() {
     const results = groups[view].filter(trade => {
         const partner = trade.receiver?._id === user.id ? trade.initiator : trade.receiver;
         const fields = [partner?.username, trade.listingInitiator?.title, trade.listingReceiver?.title, trade.message, trade.lastMessage?.text];
-        return (!status || trade.status === status) && (!query || fields.some(field => field?.toLowerCase().includes(query)));
+        return (!params.get('trade') || params.get('trade') === trade._id) && (!status || trade.status === status) && (!query || fields.some(field => field?.toLowerCase().includes(query)));
     });
 
     return (
@@ -99,6 +99,7 @@ export default function TradeHistory() {
                 </button>
             </div>
             {live === false && <p role="status" className="mt-2 text-sm text-amber-800">Live updates paused. Refresh to check for new messages.</p>}
+            {params.get('trade') && <button className="text-indigo-700 mt-3" onClick={() => setParams({})}>Show all trades</button>}
             <div className="flex gap-5 sm:gap-8 mt-5 border-b">
                 {views.map(key => (
                     <button key={key} aria-pressed={key === view} onClick={() => filter('view', key)}

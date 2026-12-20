@@ -3,6 +3,7 @@ const Joi = require('joi');
 const Trade = require('../models/Trade');
 const Message = require('../models/Message');
 const Review = require('../models/Review');
+const Notification = require('../models/Notification');
 
 const router = express.Router();
 const objectId = Joi.string().hex().length(24).required();
@@ -80,6 +81,7 @@ router.post('/:id/messages', participant, async (req, res) => {
         return res.status(409).json({ success: false, error: 'This conversation is closed.' });
     }
     const message = await Message.create({ trade: req.trade._id, sender: req.user._id, text: value.text });
+    await Notification.send(req.partner, req.trade._id, 'New message from your trade partner.');
     notify(req.partner);
     notify(req.user._id);
     res.status(201).json({ success: true, data: message });

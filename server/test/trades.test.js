@@ -19,6 +19,7 @@ before(async () => {
     app.use('/trades', require('../routes/trades'));
     app.use('/listings', require('../routes/listings'));
     app.use('/auth', require('../routes/auth'));
+    app.use('/notifications', require('../routes/notifications'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + server.address().port;
     [sender, receiver, other] = await User.create(['sender', 'receiver', 'other'].map(username => ({
@@ -213,4 +214,20 @@ test('only verified partners can submit one rating each, and listings show the b
     const inbox = (await request(sender, '/trades')).data.find(t => t._id === trade._id);
     assert.equal(inbox.myReview.stars, 5);
     assert.deepEqual(inbox.receiver.rating, rating);
+});
+
+test('inventory and notification access is scoped to the signed-in user', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    const { data: trade } = await propose(sender, offered, requested);
+    const owned = (await request(sender, '/listings/mine')).data;
+    assert.ok(owned.every(listing => listing.owner === sender.id));
+    const inbox = await request(receiver, '/notifications');
+    const notification = inbox.data.find(row => row.trade === trade._id);
+    assert.ok(notification);
+    assert.equal(notification.read, false);
+    assert.equal((await request(other, '/notifications/' + notification._id + '/read', 'PUT')).code, 404);
+    assert.equal((await request(receiver, '/notifications/' + notification._id + '/read', 'PUT')).data.read, true);
+    await request(receiver, '/notifications/read', 'PUT');
+    assert.equal((await request(receiver, '/notifications')).unread, 0);
 });

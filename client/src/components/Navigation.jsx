@@ -1,3 +1,4 @@
+import Notifications from './Notifications';
 import { Link, NavLink } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -30,6 +31,7 @@ export default function Navigation() {
                 </div>
                 <div className="flex items-center gap-4 text-sm">
                     <span className="hidden lg:block max-w-40 truncate text-gray-600">{user.username}</span>
+                    <Notifications />
                     <button onClick={logout} className="font-medium text-gray-700 hover:text-red-600">Sign out</button>
                 </div>
             </div>

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Trade = require('../models/Trade');
 const Message = require('../models/Message');
+const Notification = require('../models/Notification');
 const Review = require('../models/Review');
 const conversations = require('./conversations');
 const Listing = require('../models/Listing');
@@ -47,6 +48,7 @@ router.post('/', async (req, res) => {
         listingReceiver: requested._id,
         message
     });
+    await Notification.send(requested.owner, trade._id, 'New trade proposal received.');
     conversations.notify(requested.owner);
     res.status(201).json({ success: true, data: trade });
 });
@@ -179,6 +181,7 @@ router.put('/:id', async (req, res) => {
     if (!updated) {
         return res.status(409).json({ success: false, error: 'The trade or its listings have changed. Refresh to see the latest status.' });
     }
+    await Notification.send(receiver ? trade.initiator : trade.receiver, trade._id, status === 'completed' && updated.status === 'accepted' ? 'Your partner confirmed receipt.' : `Trade ${updated.status}.`);
     conversations.notify(receiver ? trade.initiator : trade.receiver);
     res.json({ success: true, data: updated });
 });

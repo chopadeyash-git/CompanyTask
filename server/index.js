@@ -43,6 +43,7 @@ const tradeRoutes = require('./routes/trades');
 app.use('/api/auth', authRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/trades', tradeRoutes);
+app.use('/api/notifications', require('./routes/notifications'));
 
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
