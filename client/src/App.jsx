@@ -5,6 +5,7 @@ import { useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Home from './pages/Home';
+import Inventory from './pages/Inventory';
 import Marketplace from './pages/Marketplace';
 import CreateListing from './pages/CreateListing';
 import EditListing from './pages/EditListing';
@@ -32,6 +33,7 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Home />} />
+            <Route path="/inventory" element={<Inventory />} />
             <Route path="/marketplace" element={<Marketplace />} />
             <Route path="/create-listing" element={<CreateListing />} />
             <Route path="/edit-listing/:id" element={<EditListing />} />

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 
 const links = [
     ['/marketplace', 'Marketplace'],
+    ['/inventory', 'Inventory'],
     ['/create-listing', 'List item'],
     ['/trade-history', 'Trade inbox']
 ];
@@ -19,7 +20,7 @@ export default function Navigation() {
                     </span>
                     B2B Exchange
                 </Link>
-                <div className="flex order-last md:order-none w-full md:w-auto justify-between md:gap-6 text-sm font-medium">
+                <div className="flex order-last md:order-none w-full md:w-auto flex-wrap gap-3 md:gap-4 text-sm font-medium">
                     {links.map(([path, label]) => (
                         <NavLink key={path} to={path} className={({ isActive }) =>
                             isActive ? 'text-indigo-700 font-bold' : 'text-gray-600 hover:text-indigo-600'}>

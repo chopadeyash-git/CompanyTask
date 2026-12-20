@@ -78,6 +78,11 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.get('/mine', protect, async (req, res) => {
+    const listings = await Listing.find({ owner: req.user._id }).sort({ createdAt: -1 }).lean();
+    res.json({ success: true, data: listings });
+});
+
 // Proposal picker needs the signed-in business's inventory across all marketplace pages.
 router.get('/mine/available', protect, async (req, res) => {
     const data = await Listing.find({ owner: req.user.id, status: 'available' })
