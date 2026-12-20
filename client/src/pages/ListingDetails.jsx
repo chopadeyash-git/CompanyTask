@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
+import SaveListing from '../components/SaveListing';
 import BusinessRating from '../components/BusinessRating';
 import { useAuth } from '../context/AuthContext';
 import { ArrowLeft, User, DollarSign, Edit, ExternalLink } from 'lucide-react';
@@ -8,6 +9,12 @@ import { ArrowLeft, User, DollarSign, Edit, ExternalLink } from 'lucide-react';
 const ListingDetails = () => {
     const { id } = useParams();
     const [listing, setListing] = useState(null);
+    const [saved, setSaved] = useState(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        api.get('/wishlist', { signal: controller.signal }).then(({ data }) => setSaved(data.data.some(item => item._id === id))).catch(() => {});
+        return () => controller.abort();
+    }, [id]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const { user } = useAuth();
@@ -103,6 +110,7 @@ const ListingDetails = () => {
                                 </div>
                             </div>
 
+                            {!isOwner && saved !== null && <div className="mb-4"><SaveListing id={id} saved={saved} onChange={(_, value) => setSaved(value)} /></div>}
                             <div className="pt-6 border-t border-gray-100">
                                 {listing.status !== 'available' ? (
                                     <p className="text-gray-600">This item is no longer available for trade.</p>

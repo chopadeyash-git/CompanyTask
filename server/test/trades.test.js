@@ -20,6 +20,7 @@ before(async () => {
     app.use('/listings', require('../routes/listings'));
     app.use('/auth', require('../routes/auth'));
     app.use('/notifications', require('../routes/notifications'));
+    app.use('/wishlist', require('../routes/wishlist'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + server.address().port;
     [sender, receiver, other] = await User.create(['sender', 'receiver', 'other'].map(username => ({
@@ -230,4 +231,18 @@ test('inventory and notification access is scoped to the signed-in user', async 
     assert.equal((await request(receiver, '/notifications/' + notification._id + '/read', 'PUT')).data.read, true);
     await request(receiver, '/notifications/read', 'PUT');
     assert.equal((await request(receiver, '/notifications')).unread, 0);
+});
+
+test('wishlists persist per account and repeated saves are idempotent', async () => {
+    const listing = await item(receiver);
+    const path = '/wishlist/' + listing.id;
+    assert.equal((await request(receiver, path, 'PUT')).code, 400);
+    assert.equal((await request(sender, path, 'PUT')).code, 200);
+    assert.equal((await request(sender, path, 'PUT')).code, 200);
+    assert.equal((await request(sender, '/wishlist')).data.length, 1);
+    assert.equal((await request(other, '/wishlist')).data.length, 0);
+    await request(other, path, 'DELETE');
+    assert.equal((await request(sender, '/wishlist')).data.length, 1);
+    await request(sender, path, 'DELETE');
+    assert.equal((await request(sender, '/wishlist')).data.length, 0);
 });

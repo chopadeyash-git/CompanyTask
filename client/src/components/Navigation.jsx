@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 const links = [
     ['/marketplace', 'Marketplace'],
     ['/inventory', 'Inventory'],
+    ['/wishlist', 'Wishlist'],
     ['/create-listing', 'List item'],
     ['/trade-history', 'Trade inbox']
 ];
