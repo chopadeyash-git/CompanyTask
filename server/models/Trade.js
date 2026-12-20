@@ -16,6 +16,13 @@ const TradeSchema = new mongoose.Schema({
         ref: 'Listing',
         required: true
     },
+    counteroffers: [{
+        author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        offeredTitle: String,
+        requestedTitle: String,
+        message: String,
+        createdAt: { type: Date, default: Date.now }
+    }],
     confirmedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     listingReceiver: { // Item requested from receiver
         type: mongoose.Schema.Types.ObjectId,

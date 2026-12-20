@@ -277,3 +277,24 @@ test('business profiles expose public fields and only update the current busines
     assert.equal((await request(sender, '/businesses/me', 'PUT', { website: 'javascript:alert(1)' })).code, 400);
     assert.equal((await request(other, '/businesses/' + other.id)).data.company, '');
 });
+
+test('counteroffers swap the decision to the other business and reserve the new pair', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    const replacement = await item(receiver);
+    const { data: trade } = await propose(sender, offered, requested);
+    const path = '/trades/' + trade._id + '/counteroffer';
+    assert.equal((await request(sender, path, 'POST', { listingId: replacement.id })).code, 403);
+    assert.equal((await request(other, path, 'POST', { listingId: replacement.id })).code, 403);
+    assert.equal((await request(receiver, path, 'POST', { listingId: offered.id })).code, 409);
+    const result = await request(receiver, path, 'POST', { listingId: replacement.id, message: 'Try this item' });
+    assert.equal(result.code, 200);
+    assert.equal(result.data.initiator, receiver.id);
+    assert.equal(result.data.receiver, sender.id);
+    assert.equal(result.data.counteroffers.length, 1);
+    assert.equal((await change(receiver, trade, 'accepted')).code, 403);
+    assert.equal((await change(sender, trade, 'accepted')).code, 200);
+    assert.equal((await Listing.findById(replacement.id)).status, 'pending');
+    assert.equal((await Listing.findById(requested.id)).status, 'available');
+    assert.equal((await request(sender, path, 'POST', { listingId: offered.id })).code, 409);
+});

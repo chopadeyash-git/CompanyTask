@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import TradeChat from './TradeChat';
+import Counteroffer from './Counteroffer';
 import TradeReview from './TradeReview';
 import BusinessRating from './BusinessRating';
 import { ArrowRightLeft, Check, Mail } from 'lucide-react';
@@ -16,7 +17,7 @@ const colors = {
 const primary = 'inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-2 text-sm font-semibold';
 const secondary = 'bg-white border text-gray-700 rounded-lg px-4 py-2 text-sm font-semibold hover:bg-gray-50';
 
-export default function TradeCard({ trade, userId, onAction, busy, onMessage, onReviewed }) {
+export default function TradeCard({ trade, userId, onAction, busy, onMessage, onReviewed, onRefresh }) {
     const [confirming, setConfirming] = useState(false);
     const incoming = trade.receiver?._id === userId;
     const partner = incoming ? trade.initiator : trade.receiver;
@@ -110,6 +111,17 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
                     </div>
                 )}
             </footer>
+            {pending && incoming && <Counteroffer trade={trade} onSent={onRefresh} />}
+            {trade.counteroffers?.length > 0 && (
+                <details className="border-t px-5 py-3 text-sm">
+                    <summary className="cursor-pointer text-indigo-700">Counteroffer history ({trade.counteroffers.length})</summary>
+                    {trade.counteroffers.map(entry => <div key={entry._id} className="mt-3 text-gray-600">
+                        <p>{entry.author === userId ? 'You offered' : 'Partner offered'} {entry.offeredTitle} for {entry.requestedTitle}</p>
+                        {entry.message && <p className="whitespace-pre-wrap break-words">{entry.message}</p>}
+                        <time>{new Date(entry.createdAt).toLocaleString()}</time>
+                    </div>)}
+                </details>
+            )}
             <TradeChat trade={trade} userId={userId} partner={partner?.username || 'Former member'} onSend={onMessage} />
             {trade.status === 'completed' && partner && (
                 <TradeReview trade={trade} partner={partner.username} onReviewed={onReviewed} />

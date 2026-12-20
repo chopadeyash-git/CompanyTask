@@ -53,6 +53,38 @@ router.post('/', async (req, res) => {
     res.status(201).json({ success: true, data: trade });
 });
 
+router.post('/:id/counteroffer', async (req, res) => {
+    const schema = Joi.object({
+        listingId: objectId,
+        message: Joi.string().trim().max(1000).allow('')
+    }).required();
+    const { error, value } = schema.validate(req.body);
+    if (error || objectId.validate(req.params.id).error) return res.status(400).json({ error: 'Invalid counteroffer.' });
+    const trade = await Trade.findById(req.params.id);
+    if (!trade || !trade.receiver.equals(req.user._id)) return res.status(403).json({ error: 'Only the recipient can counter an offer.' });
+    if (trade.status !== 'pending') return res.status(409).json({ error: 'Only pending offers can be countered.' });
+    const [replacement, requested] = await Promise.all([
+        Listing.findOne({ _id: value.listingId, owner: req.user._id, status: 'available' }),
+        Listing.findOne({ _id: trade.listingInitiator, owner: trade.initiator, status: 'available' })
+    ]);
+    if (!replacement || !requested || replacement._id.equals(trade.listingReceiver)) {
+        return res.status(409).json({ error: 'Choose a different available item. Both items must be available.' });
+    }
+    const data = await Trade.findOneAndUpdate({ _id: trade._id, status: 'pending', __v: trade.__v }, {
+        $set: {
+            initiator: trade.receiver, receiver: trade.initiator,
+            listingInitiator: replacement._id, listingReceiver: requested._id,
+            message: value.message || '', updatedAt: new Date()
+        },
+        $inc: { __v: 1 },
+        $push: { counteroffers: { author: req.user._id, offeredTitle: replacement.title, requestedTitle: requested.title, message: value.message || '' } }
+    }, { new: true });
+    if (!data) return res.status(409).json({ error: 'This offer changed. Refresh before countering.' });
+    await Notification.send(trade.initiator, trade._id, 'Your partner sent a counteroffer.');
+    conversations.notify(trade.initiator);
+    res.json({ success: true, data });
+});
+
 router.get('/summary', async (req, res) => {
     const id = req.user._id;
     const participant = { $or: [{ initiator: id }, { receiver: id }] };
@@ -110,7 +142,7 @@ async function acceptTrade(trade) {
             claimed.push(item._id);
         }
         accepted = await Trade.findOneAndUpdate(
-            { _id: trade._id, status: 'pending' },
+            { _id: trade._id, status: 'pending', __v: trade.__v },
             { status: 'accepted', updatedAt: new Date() },
             { new: true }
         );
@@ -168,7 +200,7 @@ router.put('/:id', async (req, res) => {
     } else if ((status === 'rejected' && trade.status === 'pending') ||
         (status === 'cancelled' && ['pending', 'accepted'].includes(trade.status))) {
         updated = await Trade.findOneAndUpdate(
-            { _id: trade._id, status: trade.status, 'confirmedBy.0': { $exists: false } },
+            { _id: trade._id, status: trade.status, __v: trade.__v, 'confirmedBy.0': { $exists: false } },
             { status, updatedAt: new Date() },
             { new: true }
         );

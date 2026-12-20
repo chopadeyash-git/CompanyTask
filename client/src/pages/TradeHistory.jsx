@@ -144,7 +144,7 @@ export default function TradeHistory() {
             <div className="space-y-5">
                 {results.map(trade => (
                     <TradeCard key={trade._id} trade={trade} userId={user.id} onAction={handleAction} busy={busy}
-                        onMessage={recordMessage} onReviewed={recordReview} />
+                        onMessage={recordMessage} onReviewed={recordReview} onRefresh={refresh} />
                 ))}
             </div>
         </main>
