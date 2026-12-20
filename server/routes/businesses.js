@@ -25,7 +25,7 @@ router.get('/:id', async (req, res) => {
     const data = await User.findById(req.params.id).select(fields).lean();
     if (!data) return res.status(404).json({ error: 'Business not found.' });
     await Review.attachRatings([data]);
-    const listings = await Listing.find({ owner: data._id, status: 'available' }).sort({ createdAt: -1 }).lean();
+    const listings = await Listing.find({ owner: data._id, status: 'available', hidden: { $ne: true } }).sort({ createdAt: -1 }).lean();
     for (const listing of listings) listing.owner = data;
     res.json({ success: true, data, listings });
 });

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
+import ReportListing from '../components/ReportListing';
 import SaveListing from '../components/SaveListing';
 import BusinessRating from '../components/BusinessRating';
 import { useAuth } from '../context/AuthContext';
@@ -111,6 +112,7 @@ const ListingDetails = () => {
                             </div>
 
                             {!isOwner && saved !== null && <div className="mb-4"><SaveListing id={id} saved={saved} onChange={(_, value) => setSaved(value)} /></div>}
+                            {!isOwner && <ReportListing key={id} id={id} />}
                             <div className="pt-6 border-t border-gray-100">
                                 {listing.status !== 'available' ? (
                                     <p className="text-gray-600">This item is no longer available for trade.</p>

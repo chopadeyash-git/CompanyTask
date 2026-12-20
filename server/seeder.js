@@ -5,6 +5,9 @@ const Listing = require('./models/Listing');
 const Trade = require('./models/Trade');
 const Message = require('./models/Message');
 const Review = require('./models/Review');
+const Notification = require('./models/Notification');
+const SavedListing = require('./models/SavedListing');
+const Report = require('./models/Report');
 
 dotenv.config();
 
@@ -263,6 +266,9 @@ const seedDB = async () => {
         await Trade.deleteMany();
         await Message.deleteMany();
         await Review.deleteMany();
+        await Notification.deleteMany();
+        await SavedListing.deleteMany();
+        await Report.deleteMany();
 
         // 1. Incoming Trade: Someone wants Demo User's item
         const demoUserItems = createdListings.filter(l => l.owner.toString() === demoUser._id.toString());

@@ -62,7 +62,7 @@ router.get('/', async (req, res) => {
         if (error) return res.status(400).json({ error: error.details[0].message });
         const { page, limit, search, category, condition, status, location, minValue, maxValue, sort } = value;
         const escape = text => Array.from(text, char => '^$.*+?()[]{}|\\'.includes(char) ? '\\' + char : char).join('');
-        const query = { status };
+        const query = { status, hidden: { $ne: true } };
         if (category) query.category = category;
         if (condition) query.condition = condition;
         if (search) query.$or = ['title', 'description'].map(field => ({ [field]: { $regex: escape(search), $options: 'i' } }));
@@ -105,10 +105,26 @@ router.get('/mine', protect, async (req, res) => {
 
 // Proposal picker needs the signed-in business's inventory across all marketplace pages.
 router.get('/mine/available', protect, async (req, res) => {
-    const data = await Listing.find({ owner: req.user.id, status: 'available' })
+    const data = await Listing.find({ owner: req.user.id, status: 'available', hidden: { $ne: true } })
         .select('title estimatedValue images condition')
         .sort({ createdAt: -1 });
     res.json({ success: true, data });
+});
+
+router.post('/:id/report', protect, async (req, res) => {
+    const { error, value } = Joi.object({ reason: Joi.string().trim().min(5).max(500).required() }).required().validate(req.body);
+    if (error || !/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(400).json({ error: 'Provide a reason between 5 and 500 characters.' });
+    const listing = await Listing.findById(req.params.id);
+    if (!listing || listing.hidden) return res.status(404).json({ error: 'Listing not found.' });
+    if (listing.owner.equals(req.user._id)) return res.status(400).json({ error: 'You cannot report your own listing.' });
+    const Report = require('../models/Report');
+    try {
+        await Report.create({ listing: listing._id, reporter: req.user._id, reason: value.reason });
+        res.status(201).json({ success: true });
+    } catch (err) {
+        if (err.code !== 11000) throw err;
+        res.status(409).json({ error: 'You have already reported this listing.' });
+    }
 });
 
 // @route   GET /api/listings/:id
@@ -119,7 +135,7 @@ router.get('/:id', async (req, res) => {
         const listing = await Listing.findById(req.params.id).populate('owner', 'username email').lean();
         if (listing) await Review.attachRatings([listing.owner]);
 
-        if (!listing) {
+        if (!listing || listing.hidden) {
             return res.status(404).json({ success: false, error: 'Listing not found' });
         }
 

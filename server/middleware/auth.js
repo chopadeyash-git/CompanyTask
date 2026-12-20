@@ -17,6 +17,7 @@ const protect = async (req, res, next) => {
         if (!req.user) {
             return res.status(401).json({ success: false, error: 'User not found' });
         }
+        if (req.user.suspended) return res.status(403).json({ success: false, error: 'Your account is suspended.' });
         next();
     } catch (err) {
         return res.status(401).json({ success: false, error: 'Not authorized to access this route' });

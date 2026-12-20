@@ -103,3 +103,13 @@ For older messages or reviews, pass the last returned document ID as `before` wh
 - **JWT Handling**: Stored in `localStorage` or `HttpOnly` cookies (MVP: localStorage).
 - **Validation**: Joi middleware for all `POST/PUT` bodies.
 - **Indexing**: MongoDB Text index on `title` and `description` for search. Compound index on `status` and `createdAt` for listing queries.
+
+### 6. Business workspace extensions
+
+Notifications store a recipient, trade reference, text and read state. Wishlists use a unique user and listing pair. Profiles extend the user record with company, industry, location, biography and website fields. Listing reports use a unique reporter and listing pair and record the administrator who resolves them.
+
+Marketplace filtering happens before pagination, with stable sorting by document ID as a tie-breaker. Inventory and account collections derive ownership from the authenticated user.
+
+Counteroffers update the current trade using a version condition. They swap the initiator and receiver, substitute the offered listing and append a history entry. Acceptance also checks the version before committing the reservation.
+
+Admin routes check the stored user role on each request. Public registration only permits standard users. Account suspension is checked by authentication middleware, and hidden listings are excluded from discovery and new trade acceptance.

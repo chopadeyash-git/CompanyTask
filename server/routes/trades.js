@@ -36,7 +36,7 @@ router.post('/', async (req, res) => {
     if (!offered.owner.equals(req.user._id) || requested.owner.equals(req.user._id)) {
         return res.status(403).json({ success: false, error: 'Offer your own item for another business’s listing.' });
     }
-    if (requested.status !== 'available' || offered.status !== 'available' ||
+    if (requested.hidden || offered.hidden || requested.status !== 'available' || offered.status !== 'available' ||
         await Trade.exists({ ...involving([requested._id, offered._id]), status: 'accepted' })) {
         return res.status(409).json({ success: false, error: 'Both items must be available.' });
     }
@@ -64,8 +64,8 @@ router.post('/:id/counteroffer', async (req, res) => {
     if (!trade || !trade.receiver.equals(req.user._id)) return res.status(403).json({ error: 'Only the recipient can counter an offer.' });
     if (trade.status !== 'pending') return res.status(409).json({ error: 'Only pending offers can be countered.' });
     const [replacement, requested] = await Promise.all([
-        Listing.findOne({ _id: value.listingId, owner: req.user._id, status: 'available' }),
-        Listing.findOne({ _id: trade.listingInitiator, owner: trade.initiator, status: 'available' })
+        Listing.findOne({ _id: value.listingId, owner: req.user._id, status: 'available', hidden: { $ne: true } }),
+        Listing.findOne({ _id: trade.listingInitiator, owner: trade.initiator, status: 'available', hidden: { $ne: true } })
     ]);
     if (!replacement || !requested || replacement._id.equals(trade.listingReceiver)) {
         return res.status(409).json({ error: 'Choose a different available item. Both items must be available.' });
@@ -137,7 +137,7 @@ async function acceptTrade(trade) {
     let accepted;
     try {
         for (const item of items) {
-            const result = await Listing.updateOne({ ...item, status: 'available' }, { status: 'pending' });
+            const result = await Listing.updateOne({ ...item, status: 'available', hidden: { $ne: true } }, { status: 'pending' });
             if (!result.modifiedCount) return null;
             claimed.push(item._id);
         }

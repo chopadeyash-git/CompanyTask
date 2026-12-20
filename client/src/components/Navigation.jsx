@@ -31,6 +31,7 @@ export default function Navigation() {
                     ))}
                 </div>
                 <div className="flex items-center gap-4 text-sm">
+                    {user.role === 'admin' && <Link to="/admin" className="text-indigo-700">Admin</Link>}
                     <Link to={`/businesses/${user.id}`} className="max-w-28 truncate text-indigo-700">My profile</Link>
                     <Notifications />
                     <button onClick={logout} className="font-medium text-gray-700 hover:text-red-600">Sign out</button>

@@ -7,7 +7,6 @@ const Register = () => {
     const [username, setUsername] = useState('');
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [role, setRole] = useState('user');
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const { register } = useAuth();
@@ -18,7 +17,7 @@ const Register = () => {
         setError('');
         setIsLoading(true);
         try {
-            await register(username, email, password, role);
+            await register(username, email, password, 'user');
             navigate('/');
         } catch (err) {
             setError(err.response?.data?.error || 'Failed to register');
@@ -93,18 +92,6 @@ const Register = () => {
                             />
                         </div>
                     </div>
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700">Account Type</label>
-                        <select
-                            value={role}
-                            onChange={(e) => setRole(e.target.value)}
-                            className="w-full px-4 py-3 mt-1 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all bg-white"
-                        >
-                            <option value="user">Trader (Standard)</option>
-                            <option value="admin">Administrator</option>
-                        </select>
-                    </div>
-
                     <button
                         type="submit"
                         disabled={isLoading}

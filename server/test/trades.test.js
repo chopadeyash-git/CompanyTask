@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/admin', require('../routes/admin'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + server.address().port;
     [sender, receiver, other] = await User.create(['sender', 'receiver', 'other'].map(username => ({
@@ -297,4 +298,26 @@ test('counteroffers swap the decision to the other business and reserve the new 
     assert.equal((await Listing.findById(replacement.id)).status, 'pending');
     assert.equal((await Listing.findById(requested.id)).status, 'available');
     assert.equal((await request(sender, path, 'POST', { listingId: offered.id })).code, 409);
+});
+
+test('admin moderation requires admin role, hides listings and blocks suspended accounts', async () => {
+    const admin = await User.create({ username: 'moderator', email: 'moderator@test.com', password: randomUUID(), role: 'admin' });
+    const listing = await item(receiver);
+    assert.equal((await request(sender, '/admin/users')).code, 403);
+    assert.equal((await request(sender, '/auth/register', 'POST', { username: 'intruder', email: 'intruder@test.com', password: 'example-password', role: 'admin' })).code, 400);
+    assert.equal((await request(sender, '/listings/' + listing.id + '/report', 'POST', { reason: 'Misleading description' })).code, 201);
+    const reports = await request(admin, '/admin/reports');
+    assert.equal(reports.data[0].reason, 'Misleading description');
+    assert.equal((await request(admin, '/admin/listings/' + listing.id, 'PUT', { hidden: true })).code, 200);
+    assert.equal((await request(sender, '/listings/' + listing.id)).code, 404);
+    assert.equal((await propose(sender, await item(sender), listing)).code, 409);
+    await request(admin, '/admin/reports/' + reports.data[0]._id, 'PUT', { resolved: true });
+    assert.equal((await request(admin, '/admin/reports')).data[0].resolved, true);
+    assert.equal((await request(admin, '/admin/users/' + admin.id, 'PUT', { suspended: true })).code, 404);
+    await request(admin, '/admin/users/' + other.id, 'PUT', { suspended: true });
+    assert.equal((await request(other, '/trades')).code, 403);
+    await request(admin, '/admin/users/' + other.id, 'PUT', { suspended: false });
+    assert.equal((await request(other, '/trades')).code, 200);
+    await request(admin, '/admin/listings/' + listing.id, 'PUT', { hidden: false });
+    assert.equal((await request(sender, '/listings/' + listing.id)).code, 200);
 });

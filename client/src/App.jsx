@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Inventory from './pages/Inventory';
 import Wishlist from './pages/Wishlist';
 import Business from './pages/Business';
+import Admin from './pages/Admin';
 import Marketplace from './pages/Marketplace';
 import CreateListing from './pages/CreateListing';
 import EditListing from './pages/EditListing';
@@ -35,6 +36,7 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Home />} />
+            <Route path="/admin" element={<Admin />} />
             <Route path="/businesses/:id" element={<Business />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/inventory" element={<Inventory />} />

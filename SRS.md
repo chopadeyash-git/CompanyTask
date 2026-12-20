@@ -73,3 +73,11 @@ This is a standalone web application accessible via modern web browsers. It cons
 
 ### 6. Future Scope
 - Integration with shipping providers.
+
+### 7. Business workspace requirements
+
+The high-priority feature set includes an owner inventory dashboard, account wishlists, persistent notifications, server-side marketplace filtering and pagination, editable business profiles, single-item counteroffers, and administrator moderation.
+
+Only the current business can edit its profile or view its inventory, saved items and notifications. A counteroffer changes the decision-maker and preserves a history of previous counteroffers. Administrators can suspend standard accounts, moderate listing visibility and resolve reports. Registration does not grant administrator privileges.
+
+Medium-priority features remain deferred pending further instruction.

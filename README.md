@@ -329,3 +329,37 @@ Self-project for portfolio/learning purposes.
 
 ## 📄 License
 MIT
+
+## Business workspace features
+
+- **Inventory** shows your available, reserved and traded items, with search, editing and deletion of available listings.
+- **Notifications** stores proposal, message and trade updates with unread counts. The bell refreshes every 15 seconds and when opened. Selecting a notification opens its trade.
+- **Wishlist** saves other businesses' listings to your account.
+- **Marketplace filters** support literal keyword search, category, condition, city or region, value range, sorting and pagination. Filter state is kept in the URL.
+- **Business profiles** include company name, industry, location, website, description, reviews and available listings. Use **My profile** to edit your own.
+- **Counteroffers** let the recipient of a pending offer substitute a different available item they own. The other business becomes the recipient and decides whether to accept. The inbox keeps counteroffer history.
+- **Admin dashboard** allows existing administrators to suspend or restore standard accounts, hide or restore listings, and resolve listing reports. Users can report a listing from its detail page.
+
+New registrations always create standard accounts. Admin access must be assigned by the database operator to an existing account. Existing administrator accounts keep their role. Hidden listings cannot be discovered or accepted in new trades. Existing accepted trades retain their history and completion flow.
+
+Medium-priority work remains on hold, including multiple-item trades, image uploads, wanted listings, recommendations based on business needs, delivery scheduling, proposal expiry, disputes, business verification, and analytics or exports.
+
+### Additional API routes
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/listings/mine` | Current business's inventory |
+| `GET /api/notifications` | Latest 50 notifications and total unread count |
+| `PUT /api/notifications/read` | Mark all notifications read |
+| `PUT /api/notifications/:id/read` | Mark one notification read |
+| `GET /api/wishlist` | Saved listings |
+| `PUT /api/wishlist/:id` | Save a listing |
+| `DELETE /api/wishlist/:id` | Remove a saved listing |
+| `GET /api/businesses/:id` | Business profile and available inventory |
+| `PUT /api/businesses/me` | Update your profile fields |
+| `POST /api/trades/:id/counteroffer` | Send a replacement `listingId` and optional `message` |
+| `POST /api/listings/:id/report` | Submit a listing report with a `reason` |
+| `GET /api/admin/:collection` | Paginated users, listings or reports |
+| `PUT /api/admin/:collection/:id` | Update suspension, visibility or report resolution |
+
+Marketplace query parameters include `search`, `category`, `condition`, `location`, `minValue`, `maxValue`, `sort`, `page` and `limit`. Sort values are `newest`, `oldest`, `valueAsc` and `valueDesc`.
