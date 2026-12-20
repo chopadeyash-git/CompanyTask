@@ -3,6 +3,8 @@ const dotenv = require('dotenv');
 const User = require('./models/User');
 const Listing = require('./models/Listing');
 const Trade = require('./models/Trade');
+const Message = require('./models/Message');
+const Review = require('./models/Review');
 
 dotenv.config();
 
@@ -259,6 +261,8 @@ const seedDB = async () => {
 
         // Create Trades
         await Trade.deleteMany();
+        await Message.deleteMany();
+        await Review.deleteMany();
 
         // 1. Incoming Trade: Someone wants Demo User's item
         const demoUserItems = createdListings.filter(l => l.owner.toString() === demoUser._id.toString());
@@ -284,6 +288,9 @@ const seedDB = async () => {
             };
 
             await Trade.create([incomingTrade, acceptedTrade]);
+            await Listing.updateMany({
+                _id: { $in: [acceptedTrade.listingInitiator, acceptedTrade.listingReceiver] }
+            }, { status: 'pending' });
         }
 
         // 2. Outgoing Trade: Demo User wants someone else's item

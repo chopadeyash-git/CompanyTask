@@ -11,13 +11,12 @@ const TradeSchema = new mongoose.Schema({
         ref: 'User',
         required: true
     },
-    listingInitiator: { // Item offered by initiator (optional in some models, but usually barter is item for item)
-        // For MVP ease, let's say Initiator offers CASH or SERVICE or just requests item?
-        // Requirement says "exchange goods". So Initiator offers one of their items.
+    listingInitiator: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Listing',
-        // required: true // Let's make it optional for now, maybe they just want to request first? No, Barter means exchange.
+        required: true
     },
+    confirmedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     listingReceiver: { // Item requested from receiver
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Listing',
@@ -42,9 +41,9 @@ const TradeSchema = new mongoose.Schema({
     }
 });
 
-// TradeSchema.pre('save', function(next) {
-//   this.updatedAt = Date.now();
-//   next();
-// });
+TradeSchema.index({ receiver: 1, status: 1 });
+TradeSchema.index({ initiator: 1, status: 1 });
+TradeSchema.index({ listingInitiator: 1, status: 1 });
+TradeSchema.index({ listingReceiver: 1, status: 1 });
 
 module.exports = mongoose.model('Trade', TradeSchema);

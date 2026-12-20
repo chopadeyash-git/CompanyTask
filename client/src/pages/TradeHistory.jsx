@@ -1,173 +1,151 @@
 import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Inbox, RefreshCw, Search } from 'lucide-react';
 import api from '../api/axios';
+import { subscribeToTrades } from '../api/tradeEvents';
 import { useAuth } from '../context/AuthContext';
-import { Check, X, Clock, ArrowRightLeft, RefreshCw, XCircle } from 'lucide-react';
+import TradeCard from '../components/TradeCard';
 
-const TradeHistory = () => {
-    const [trades, setTrades] = useState([]);
-    const [loading, setLoading] = useState(true);
+const statuses = ['pending', 'accepted', 'completed', 'rejected', 'cancelled'];
+const views = ['all', 'received', 'sent'];
+
+export default function TradeHistory() {
     const { user } = useAuth();
+    const [params, setParams] = useSearchParams();
+    const [trades, setTrades] = useState(null);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [revision, setRevision] = useState(0);
+    const [live, setLive] = useState(null);
+    useEffect(() => subscribeToTrades(() => setRevision(value => value + 1), setLive), []);
+    const view = views.includes(params.get('view')) ? params.get('view') : 'all';
+    const status = statuses.includes(params.get('status')) ? params.get('status') : '';
+    const search = params.get('q') || '';
 
     useEffect(() => {
-        const fetchTrades = async () => {
-            try {
-                const res = await api.get('/trades/history');
-                setTrades(res.data.data);
-                setLoading(false);
-            } catch (err) {
-                console.error("Failed to fetch history", err);
-                setLoading(false);
-            }
-        };
-        fetchTrades();
-    }, []);
+        const controller = new AbortController();
+        api.get('/trades', { signal: controller.signal })
+            .then(({ data }) => setTrades(data.data))
+            .catch(() => {
+                if (!controller.signal.aborted) setError('Unable to load trades. Try refreshing the inbox.');
+            })
+            .finally(() => { if (!controller.signal.aborted) setBusy(false); });
+        return () => controller.abort();
+    }, [revision]);
 
-    const handleAction = async (tradeId, action) => {
+    function refresh() {
+        setBusy(true);
+        setError('');
+        setRevision(value => value + 1);
+    }
+
+    async function handleAction(id, status) {
+        setBusy(true);
+        setNotice(null);
+        setError('');
         try {
-            await api.put(`/trades/${tradeId}/${action}`);
-            const res = await api.get('/trades/history');
-            setTrades(res.data.data);
+            const { data } = await api.put(`/trades/${id}`, { status });
+            const result = data.data.status;
+            setNotice({
+                status: result,
+                message: result !== status ? 'Receipt confirmed. Waiting for your partner.' : `Trade ${result}.`
+            });
+            refresh();
         } catch (err) {
-            console.error(`Failed to ${action} trade`, err);
-            alert(`Failed to ${action} trade`);
+            setError(err.response?.data?.error || 'Couldn’t update this trade. Refresh and try again.');
+            setBusy(false);
         }
-    };
+    }
 
-    if (loading) return <div className="flex justify-center py-20"><div className="animate-spin h-8 w-8 border-b-2 border-indigo-600 rounded-full"></div></div>;
+    function recordMessage(message) {
+        setTrades(current => current.map(trade =>
+            trade._id === message.trade && (!trade.lastMessage || trade.lastMessage._id < message._id)
+                ? { ...trade, lastMessage: message } : trade));
+    }
 
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'completed': return 'bg-green-100 text-green-700 border-green-200';
-            case 'pending': return 'bg-yellow-100 text-yellow-700 border-yellow-200';
-            case 'rejected': return 'bg-red-100 text-red-700 border-red-200';
-            case 'cancelled': return 'bg-gray-100 text-gray-700 border-gray-200';
-            default: return 'bg-gray-50 text-gray-600 border-gray-200';
-        }
+    function recordReview(review) {
+        setTrades(current => current.map(trade =>
+            trade._id === review.trade ? { ...trade, myReview: review } : trade));
+        refresh();
+    }
+
+    function filter(key, value) {
+        const next = new URLSearchParams(params);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        setParams(next, { replace: true });
+        setNotice(null);
+    }
+
+    const groups = {
+        all: trades || [],
+        received: trades?.filter(trade => trade.receiver?._id === user.id) || [],
+        sent: trades?.filter(trade => trade.initiator?._id === user.id) || []
     };
+    const query = search.toLowerCase().trim();
+    const results = groups[view].filter(trade => {
+        const partner = trade.receiver?._id === user.id ? trade.initiator : trade.receiver;
+        const fields = [partner?.username, trade.listingInitiator?.title, trade.listingReceiver?.title, trade.message, trade.lastMessage?.text];
+        return (!status || trade.status === status) && (!query || fields.some(field => field?.toLowerCase().includes(query)));
+    });
 
     return (
-        <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-5xl mx-auto">
-                <h1 className="text-3xl font-extrabold text-gray-900 mb-8 flex items-center">
-                    <Clock className="h-8 w-8 mr-3 text-indigo-600" />
-                    Trade History
-                </h1>
-
-                {trades.length === 0 ? (
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
-                        <div className="mx-auto h-16 w-16 text-gray-300 mb-4 bg-gray-50 rounded-full flex items-center justify-center">
-                            <ArrowRightLeft className="h-8 w-8" />
-                        </div>
-                        <h3 className="text-xl font-medium text-gray-900">No trades yet</h3>
-                        <p className="mt-2 text-gray-500">Start by proposing a trade from the marketplace.</p>
-                    </div>
-                ) : (
-                    <div className="space-y-6">
-                        {trades.map(trade => {
-                            const isIncoming = trade.receiver._id === user.id;
-                            return (
-                                <div key={trade._id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
-                                    <div className="p-6">
-                                        <div className="flex justify-between items-center mb-6">
-                                            <div className="flex items-center space-x-2">
-                                                <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase border ${getStatusColor(trade.status)}`}>
-                                                    {trade.status}
-                                                </span>
-                                                <span className="text-sm text-gray-500">
-                                                    {new Date(trade.createdAt).toLocaleDateString()}
-                                                </span>
-                                            </div>
-                                            {trade.status === 'pending' && (
-                                                <div className="flex space-x-2">
-                                                    {isIncoming ? (
-                                                        <>
-                                                            <button
-                                                                onClick={() => handleAction(trade._id, 'accept')}
-                                                                className="flex items-center px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium transition-colors shadow-sm"
-                                                            >
-                                                                <Check className="h-4 w-4 mr-1" /> Accept
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleAction(trade._id, 'reject')}
-                                                                className="flex items-center px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium transition-colors shadow-sm"
-                                                            >
-                                                                <X className="h-4 w-4 mr-1" /> Reject
-                                                            </button>
-                                                        </>
-                                                    ) : (
-                                                        <button
-                                                            onClick={() => handleAction(trade._id, 'cancel')}
-                                                            className="flex items-center px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm font-medium transition-colors"
-                                                        >
-                                                            <XCircle className="h-4 w-4 mr-1" /> Cancel
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                            {trade.status === 'accepted' && (
-                                                <button
-                                                    onClick={() => handleAction(trade._id, 'complete')}
-                                                    className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium transition-colors shadow-sm"
-                                                >
-                                                    <RefreshCw className="h-4 w-4 mr-1" /> Mark Complete
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        <div className="flex flex-col md:flex-row items-center justify-between gap-8">
-                                            {/* Left Side (Offered) */}
-                                            <div className="flex-1 w-full bg-gray-50 p-4 rounded-xl border border-gray-100">
-                                                <div className="text-xs font-bold text-gray-400 uppercase mb-2">
-                                                    {isIncoming ? 'They Offer' : 'You Offered'}
-                                                </div>
-                                                <div className="flex items-center">
-                                                    {trade.offeredItem.images && trade.offeredItem.images[0] && (
-                                                        <img src={trade.offeredItem.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover mr-3 bg-gray-200" />
-                                                    )}
-                                                    <div>
-                                                        <div className="font-bold text-gray-900">{trade.offeredItem.title}</div>
-                                                        <div className="text-sm text-gray-500">Value: ${trade.offeredItem.estimatedValue}</div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Icon */}
-                                            <div className="text-gray-300">
-                                                <ArrowRightLeft className="h-6 w-6" />
-                                            </div>
-
-                                            {/* Right Side (Requested) */}
-                                            <div className="flex-1 w-full bg-gray-50 p-4 rounded-xl border border-gray-100">
-                                                <div className="text-xs font-bold text-gray-400 uppercase mb-2">
-                                                    {isIncoming ? 'For Your' : 'For Their'}
-                                                </div>
-                                                <div className="flex items-center">
-                                                    {trade.requestedItem.images && trade.requestedItem.images[0] && (
-                                                        <img src={trade.requestedItem.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover mr-3 bg-gray-200" />
-                                                    )}
-                                                    <div>
-                                                        <div className="font-bold text-gray-900">{trade.requestedItem.title}</div>
-                                                        <div className="text-sm text-gray-500">Value: ${trade.requestedItem.estimatedValue}</div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {trade.message && (
-                                            <div className="mt-6 bg-indigo-50 p-4 rounded-xl border border-indigo-100">
-                                                <span className="text-xs font-bold text-indigo-800 uppercase block mb-1">Message</span>
-                                                <p className="text-sm text-indigo-900 italic">"{trade.message}"</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+            <div className="flex gap-3 justify-between items-center">
+                <h1 className="text-3xl font-bold tracking-tight">Trade inbox</h1>
+                <button className="inline-flex items-center gap-2 text-sm font-medium text-indigo-700" onClick={refresh} disabled={busy}>
+                    <RefreshCw size={16} className={busy ? 'animate-spin' : ''} /> Refresh
+                </button>
             </div>
-        </div>
+            {live === false && <p role="status" className="mt-2 text-sm text-amber-800">Live updates paused. Refresh to check for new messages.</p>}
+            <div className="flex gap-5 sm:gap-8 mt-5 border-b">
+                {views.map(key => (
+                    <button key={key} aria-pressed={key === view} onClick={() => filter('view', key)}
+                        className={`capitalize text-sm font-semibold py-3 border-b-2 ${key === view ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-gray-500'}`}>
+                        {key} {trades && <span className="text-xs bg-gray-100 rounded-md px-1.5 py-0.5">{groups[key].length}</span>}
+                    </button>
+                ))}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 my-5">
+                <label className="flex flex-1 items-center gap-2 bg-white border rounded-xl px-4">
+                    <Search size={18} className="text-gray-400" />
+                    <input type="search" aria-label="Search trades" placeholder="Search items, partners or messages"
+                        className="text-sm w-full py-3" value={search} onChange={e => filter('q', e.target.value)} />
+                </label>
+                <select aria-label="Trade status" className="bg-white rounded-xl text-sm py-3 px-4 border sm:w-44"
+                    value={status} onChange={e => filter('status', e.target.value)}>
+                    <option value="">All statuses</option>
+                    {statuses.map(key => <option key={key} value={key}>{key[0].toUpperCase() + key.slice(1)}</option>)}
+                </select>
+            </div>
+            {error && <p role="alert" className="text-red-700 mb-4">{error}</p>}
+            {notice && (
+                <div role="status" className="flex flex-wrap gap-2 text-emerald-800 mb-4">
+                    <p>{notice.message}</p>
+                    {status && status !== notice.status && (
+                        <button className="font-semibold underline" onClick={() => filter('status', notice.status)}>
+                            View {notice.status} trades
+                        </button>
+                    )}
+                </div>
+            )}
+            {!trades && !error && <p role="status">Loading trades…</p>}
+            {trades && !results.length && (
+                <div className="bg-white rounded-2xl border p-12 text-center">
+                    <Inbox className="mx-auto text-gray-400 mb-4" size={36} />
+                    <h2 className="text-lg font-semibold mb-3">{trades.length ? 'No matching trades' : 'No trades yet'}</h2>
+                    {trades.length ? (
+                        <button className="text-indigo-700" onClick={() => setParams({})}>Clear all filters</button>
+                    ) : <Link className="text-indigo-700" to="/marketplace">Browse the marketplace</Link>}
+                </div>
+            )}
+            <div className="space-y-5">
+                {results.map(trade => (
+                    <TradeCard key={trade._id} trade={trade} userId={user.id} onAction={handleAction} busy={busy}
+                        onMessage={recordMessage} onReviewed={recordReview} />
+                ))}
+            </div>
+        </main>
     );
-};
-
-export default TradeHistory;
+}

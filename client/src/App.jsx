@@ -1,5 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { AuthProvider } from './context/AuthProvider';
+import Navigation from './components/Navigation';
+import { useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Home from './pages/Home';
@@ -17,7 +19,7 @@ const ProtectedRoute = () => {
 
   if (loading) return <div>Loading...</div>;
 
-  return user ? <Outlet /> : <Navigate to="/login" />;
+  return user ? <><Navigation /><Outlet /></> : <Navigate to="/login" />;
 };
 
 function App() {

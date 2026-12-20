@@ -43,11 +43,17 @@ Tracks trade proposals and their statuses.
 - `_id`: ObjectId
 - `initiator`: ObjectId (Ref: User)
 - `receiver`: ObjectId (Ref: User)
-- `offeredItems`: [ObjectId] (Ref: Listing)
-- `requestedItems`: [ObjectId] (Ref: Listing)
+- `listingInitiator`: ObjectId (Ref: Listing)
+- `listingReceiver`: ObjectId (Ref: Listing)
 - `status`: Enum ['pending', 'accepted', 'rejected', 'completed', 'cancelled']
-- `messages`: Array of objects (simple chat/notes)
+- `message`: Optional proposal text
+- `confirmedBy`: User IDs of participants who confirmed receipt
 - `updatedAt`: Date
+
+#### 2.4 Messages and reviews
+Each message stores the trade ID, sender ID, text and creation time. The message index orders each trade's history by descending document ID.
+
+Each review stores the trade, author, reviewed business, stars, optional comment and creation time. A unique index on trade and author prevents duplicate reviews. The API derives the reviewed business from the completed trade and computes averages from stored reviews.
 
 ### 3. API Design (RESTful)
 
@@ -59,6 +65,7 @@ Tracks trade proposals and their statuses.
 #### 3.2 Listing Routes
 - `POST /api/listings` - Create a new listing (Protected)
 - `GET /api/listings` - Get all listings (Pagination, Filters)
+- `GET /api/listings/mine/available` - Get available items owned by the current user
 - `GET /api/listings/:id` - Get specific listing details
 - `PUT /api/listings/:id` - Update listing (Owner only)
 - `DELETE /api/listings/:id` - Delete listing (Owner only)
@@ -66,7 +73,15 @@ Tracks trade proposals and their statuses.
 #### 3.3 Trade Routes
 - `POST /api/trades` - Propose a new trade (Protected)
 - `GET /api/trades` - Get user's trades (History/Pending)
-- `PUT /api/trades/:id/status` - Accept/Reject/Cancel trade
+- `GET /api/trades/summary` - Count pending offers received and sent, accepted trades and completed trades
+- `GET /api/trades/events` - Stream inbox refresh signals to the signed-in user. The client reconnects and fetches the current inbox after a disconnect.
+- `GET /api/trades/:id/messages` - Return the latest 40 messages, newest first
+- `POST /api/trades/:id/messages` - Send a message with a `text` field
+- `POST /api/trades/:id/reviews` - Submit `stars` and an optional `comment`
+- `GET /api/trades/reviews/:business` - Return the latest 10 reviews, newest first
+- `PUT /api/trades/:id` - Set `status` to `accepted`, `rejected`, `cancelled` or `completed`. The last option confirms receipt for the signed-in participant. Both confirmations are required for completion.
+
+For older messages or reviews, pass the last returned document ID as `before` while `hasMore` is true.
 
 ### 4. Component Design (Frontend)
 
@@ -75,7 +90,7 @@ Tracks trade proposals and their statuses.
 - `Dashboard`: Overview of user's listings and active trades.
 - `Marketplace`: Grid view of all active listings with search.
 - `ListingDetails`: Single item view with "Propose Trade" button.
-- `TradeHistory`: List of past and current trades.
+- `TradeHistory`: Searchable trade inbox with direction and status filters.
 
 #### 4.2 Reusable Components
 - `Navbar`: Navigation and user state.

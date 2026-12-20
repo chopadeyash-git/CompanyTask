@@ -41,6 +41,16 @@ This is a standalone web application accessible via modern web browsers. It cons
 - **Logs**: Immutable record of completed trades.
 - **User Dashboard**: View past trades and current active proposals.
 
+#### 3.5 Private trade conversations
+- Only the two businesses in a trade can access its messages.
+- While a proposal is pending or accepted, either business can send a message of up to 1,000 characters. Open inboxes receive live updates.
+- Closed trades retain read-only message history.
+
+#### 3.6 Business reviews
+- After completion, each participant can submit one final review of the other business for that trade.
+- A review requires an integer rating from 1 to 5 stars and allows a comment of up to 500 characters.
+- Listings display the average and review count. Members can read reviews and see the reviewer's username.
+
 ### 4. Non-Functional Requirements
 #### 4.1 Performance
 - **Server-side Pagination**: API endpoints for listings must support pagination to handle large datasets.
@@ -62,6 +72,4 @@ This is a standalone web application accessible via modern web browsers. It cons
 - **Authentication**: Passport.js or custom JWT middleware.
 
 ### 6. Future Scope
-- Real-time chat between traders.
 - Integration with shipping providers.
-- B2B reputation/rating system.

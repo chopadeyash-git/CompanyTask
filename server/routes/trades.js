@@ -1,145 +1,192 @@
 const express = require('express');
 const router = express.Router();
 const Trade = require('../models/Trade');
+const Message = require('../models/Message');
+const Review = require('../models/Review');
+const conversations = require('./conversations');
 const Listing = require('../models/Listing');
 const Joi = require('joi');
 const { protect } = require('../middleware/auth');
 
-// Validation Schema
+const objectId = Joi.string().hex().length(24).required();
 const tradeSchema = Joi.object({
-    listingReceiverId: Joi.string().required(),
-    listingInitiatorId: Joi.string().required(), // Trade item for item
-    message: Joi.string().allow('')
+    listingReceiverId: objectId,
+    listingInitiatorId: objectId,
+    message: Joi.string().trim().max(1000).allow('')
+}).required();
+
+const involving = ids => ({
+    $or: [{ listingInitiator: { $in: ids } }, { listingReceiver: { $in: ids } }]
 });
 
-// @route   POST /api/trades
-// @desc    Propose a new trade
-// @access  Private
-router.post('/', protect, async (req, res) => {
-    try {
-        const { error } = tradeSchema.validate(req.body);
-        if (error) return res.status(400).json({ success: false, error: error.details[0].message });
+router.use(protect);
+router.use(conversations.router);
 
-        const { listingReceiverId, listingInitiatorId, message } = req.body;
+router.post('/', async (req, res) => {
+    const { error, value } = tradeSchema.validate(req.body);
+    if (error) return res.status(400).json({ success: false, error: error.details[0].message });
 
-        // Check if listings exist
-        const listingReceiver = await Listing.findById(listingReceiverId);
-        if (!listingReceiver) return res.status(404).json({ success: false, error: 'Requested item not found' });
-
-        const listingInitiator = await Listing.findById(listingInitiatorId);
-        if (!listingInitiator) return res.status(404).json({ success: false, error: 'Offered item not found' });
-
-        // Check ownership
-        if (listingInitiator.owner.toString() !== req.user.id) {
-            return res.status(400).json({ success: false, error: 'You do not own the offered item' });
-        }
-
-        if (listingReceiver.owner.toString() === req.user.id) {
-            return res.status(400).json({ success: false, error: 'Cannot trade with yourself' });
-        }
-
-        const trade = await Trade.create({
-            initiator: req.user.id,
-            receiver: listingReceiver.owner,
-            listingInitiator: listingInitiatorId,
-            listingReceiver: listingReceiverId,
-            message,
-            status: 'pending'
-        });
-
-        // Update listing status to pending? Usually not until accepted.
-
-        res.status(201).json({
-            success: true,
-            data: trade
-        });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+    const { listingReceiverId, listingInitiatorId, message } = value;
+    const [requested, offered] = await Promise.all([
+        Listing.findById(listingReceiverId),
+        Listing.findById(listingInitiatorId)
+    ]);
+    if (!requested || !offered) return res.status(404).json({ success: false, error: 'Listing not found' });
+    if (!offered.owner.equals(req.user._id) || requested.owner.equals(req.user._id)) {
+        return res.status(403).json({ success: false, error: 'Offer your own item for another business’s listing.' });
     }
+    if (requested.status !== 'available' || offered.status !== 'available' ||
+        await Trade.exists({ ...involving([requested._id, offered._id]), status: 'accepted' })) {
+        return res.status(409).json({ success: false, error: 'Both items must be available.' });
+    }
+
+    const trade = await Trade.create({
+        initiator: req.user._id,
+        receiver: requested.owner,
+        listingInitiator: offered._id,
+        listingReceiver: requested._id,
+        message
+    });
+    conversations.notify(requested.owner);
+    res.status(201).json({ success: true, data: trade });
 });
 
-// @route   GET /api/trades
-// @desc    Get user's trades (both sent and received)
-// @access  Private
-router.get('/', protect, async (req, res) => {
-    try {
-        const trades = await Trade.find({
-            $or: [{ initiator: req.user.id }, { receiver: req.user.id }]
-        })
-            .populate('initiator', 'username email')
-            .populate('receiver', 'username email')
-            .populate('listingInitiator', 'title images estimatedValue')
-            .populate('listingReceiver', 'title images estimatedValue')
-            .sort({ createdAt: -1 });
-
-        res.status(200).json({
-            success: true,
-            data: trades
-        });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+router.get('/summary', async (req, res) => {
+    const id = req.user._id;
+    const participant = { $or: [{ initiator: id }, { receiver: id }] };
+    const [incoming, sent, accepted, completed] = await Promise.all([
+        Trade.countDocuments({ receiver: id, status: 'pending' }),
+        Trade.countDocuments({ initiator: id, status: 'pending' }),
+        Trade.countDocuments({ ...participant, status: 'accepted' }),
+        Trade.countDocuments({ ...participant, status: 'completed' })
+    ]);
+    res.json({ success: true, data: { incoming, sent, accepted, completed } });
 });
 
-// @route   PUT /api/trades/:id
-// @desc    Update trade status (Accept/Reject/Cancel)
-// @access  Private
-router.put('/:id', protect, async (req, res) => {
-    try {
-        const { status } = req.body; // 'accepted', 'rejected', 'cancelled', 'completed'
+router.get('/', async (req, res) => {
+    const trades = await Trade.find({
+        $or: [{ initiator: req.user.id }, { receiver: req.user.id }]
+    })
+        .populate('initiator receiver', 'username email')
+        .populate('listingInitiator listingReceiver', 'title images estimatedValue status')
+        .sort({ updatedAt: -1, _id: -1 }).lean();
 
-        if (!['accepted', 'rejected', 'cancelled', 'completed'].includes(status)) {
-            return res.status(400).json({ success: false, error: 'Invalid status' });
-        }
-
-        const trade = await Trade.findById(req.params.id);
-        if (!trade) return res.status(404).json({ success: false, error: 'Trade not found' });
-
-        // Permissions logic
-        // Receiver can Accept/Reject
-        // Initiator can Cancel
-        // Both can Complete?
-
-        if (status === 'accepted' || status === 'rejected') {
-            if (trade.receiver.toString() !== req.user.id) {
-                return res.status(401).json({ success: false, error: 'Not authorized to accept/reject this trade' });
-            }
-        }
-
-        if (status === 'cancelled') {
-            if (trade.initiator.toString() !== req.user.id && trade.receiver.toString() !== req.user.id) {
-                return res.status(401).json({ success: false, error: 'Not authorized' });
-            }
-        }
-
-        // Update Trade
-        trade.status = status;
-        await trade.save();
-
-        // If accepted, update listings status to 'pending' or 'traded'?
-        if (status === 'accepted') {
-            await Listing.findByIdAndUpdate(trade.listingInitiator, { status: 'pending' });
-            await Listing.findByIdAndUpdate(trade.listingReceiver, { status: 'pending' });
-        }
-
-        if (status === 'completed') {
-            await Listing.findByIdAndUpdate(trade.listingInitiator, { status: 'traded' });
-            await Listing.findByIdAndUpdate(trade.listingReceiver, { status: 'traded' });
-        }
-
-        if (status === 'rejected' || status === 'cancelled') {
-            // Revert listings if they were pending
-            await Listing.findByIdAndUpdate(trade.listingInitiator, { status: 'available' });
-            await Listing.findByIdAndUpdate(trade.listingReceiver, { status: 'available' });
-        }
-
-        res.status(200).json({
-            success: true,
-            data: trade
-        });
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
+    const ids = trades.map(trade => trade._id);
+    const [latest, reviews] = await Promise.all([
+        Message.aggregate([
+            { $match: { trade: { $in: ids } } },
+            { $sort: { trade: 1, _id: -1 } },
+            { $group: { _id: '$trade', message: { $first: '$$ROOT' } } }
+        ]),
+        Review.find({ trade: { $in: ids }, author: req.user._id }).select('trade stars comment').lean(),
+        Review.attachRatings(trades.flatMap(trade => [trade.receiver, trade.initiator]))
+    ]);
+    const messagesByTrade = new Map(latest.map(row => [String(row._id), row.message]));
+    const reviewsByTrade = new Map(reviews.map(review => [String(review.trade), review]));
+    for (const trade of trades) {
+        trade.lastMessage = messagesByTrade.get(String(trade._id));
+        trade.myReview = reviewsByTrade.get(String(trade._id));
     }
+    res.json({ success: true, data: trades });
+});
+
+// Conditional writes also work with the standalone MongoDB used for local development.
+async function acceptTrade(trade) {
+    const items = [
+        { _id: trade.listingInitiator, owner: trade.initiator },
+        { _id: trade.listingReceiver, owner: trade.receiver }
+    ];
+    // Older seed data left items available for already accepted trades.
+    if (await Trade.exists({ ...involving(items.map(item => item._id)), status: 'accepted' })) return null;
+
+    const claimed = [];
+    let accepted;
+    try {
+        for (const item of items) {
+            const result = await Listing.updateOne({ ...item, status: 'available' }, { status: 'pending' });
+            if (!result.modifiedCount) return null;
+            claimed.push(item._id);
+        }
+        accepted = await Trade.findOneAndUpdate(
+            { _id: trade._id, status: 'pending' },
+            { status: 'accepted', updatedAt: new Date() },
+            { new: true }
+        );
+        return accepted;
+    } finally {
+        if (!accepted && claimed.length) {
+            await Listing.updateMany({ _id: { $in: claimed }, status: 'pending' }, { status: 'available' });
+        }
+    }
+}
+
+async function confirmExchange(trade, userId) {
+    // Record each participant once and decide completion in the same atomic write.
+    const updated = await Trade.findOneAndUpdate(
+        { _id: trade._id, status: 'accepted', confirmedBy: { $ne: userId } },
+        [
+            { $set: { confirmedBy: { $setUnion: [{ $ifNull: ['$confirmedBy', []] }, [userId]] } } },
+            { $set: {
+                status: { $cond: [{ $eq: [{ $size: '$confirmedBy' }, 2] }, 'completed', 'accepted'] },
+                updatedAt: '$$NOW'
+            } }
+        ],
+        { new: true, updatePipeline: true }
+    );
+    if (updated?.status === 'completed') {
+        const ids = [trade.listingInitiator, trade.listingReceiver];
+        await Listing.updateMany({ _id: { $in: ids } }, { status: 'traded' });
+        await Trade.updateMany({ ...involving(ids), status: 'pending' }, {
+            status: 'cancelled', updatedAt: new Date()
+        });
+    }
+    return updated;
+}
+
+router.put('/:id', async (req, res) => {
+    const status = req.body?.status;
+    if (!['accepted', 'rejected', 'cancelled', 'completed'].includes(status) || objectId.validate(req.params.id).error) {
+        return res.status(400).json({ success: false, error: 'Invalid trade ID or status' });
+    }
+
+    const trade = await Trade.findById(req.params.id);
+    if (!trade) return res.status(404).json({ success: false, error: 'Trade not found' });
+    const receiver = trade.receiver.equals(req.user._id);
+    const initiator = trade.initiator.equals(req.user._id);
+    if ((!receiver && !initiator) || (['accepted', 'rejected'].includes(status) && !receiver)
+        || (status === 'cancelled' && trade.status === 'pending' && !initiator)) {
+        return res.status(403).json({ success: false, error: 'You cannot perform this action.' });
+    }
+
+    let updated;
+    if (status === 'accepted' && trade.status === 'pending') {
+        updated = await acceptTrade(trade);
+    } else if (status === 'completed' && trade.status === 'accepted') {
+        updated = await confirmExchange(trade, req.user._id);
+    } else if ((status === 'rejected' && trade.status === 'pending') ||
+        (status === 'cancelled' && ['pending', 'accepted'].includes(trade.status))) {
+        updated = await Trade.findOneAndUpdate(
+            { _id: trade._id, status: trade.status, 'confirmedBy.0': { $exists: false } },
+            { status, updatedAt: new Date() },
+            { new: true }
+        );
+        if (updated && trade.status === 'accepted') {
+            await Listing.updateMany({
+                _id: { $in: [trade.listingInitiator, trade.listingReceiver] }, status: 'pending'
+            }, { status: 'available' });
+        }
+    }
+    if (!updated) {
+        return res.status(409).json({ success: false, error: 'The trade or its listings have changed. Refresh to see the latest status.' });
+    }
+    conversations.notify(receiver ? trade.initiator : trade.receiver);
+    res.json({ success: true, data: updated });
+});
+
+router.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    console.error('Trade request failed', err);
+    res.status(500).json({ success: false, error: 'Unable to process the trade. Please try again.' });
 });
 
 module.exports = router;

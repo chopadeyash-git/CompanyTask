@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Tag, MapPin, DollarSign } from 'lucide-react';
+import BusinessRating from './BusinessRating';
+import { DollarSign } from 'lucide-react';
 
 const ListingCard = ({ listing }) => {
     return (
@@ -42,6 +43,10 @@ const ListingCard = ({ listing }) => {
                     {listing.description}
                 </p>
 
+                <div className="flex flex-wrap items-center gap-x-2 text-sm text-gray-600 pb-3">
+                    <span className="truncate">{listing.owner?.username}</span>
+                    <BusinessRating business={listing.owner} />
+                </div>
                 <div className="flex items-center justify-between pt-4 border-t border-gray-50 mt-auto">
                     <div className="flex items-center text-gray-700 font-bold">
                         <DollarSign className="w-4 h-4 mr-1 text-gray-400" />

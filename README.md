@@ -8,9 +8,12 @@ A full-stack B2B barter marketplace built with the MERN stack (MongoDB, Express.
 - **Inventory Management**: Create, Read, Update, and Delete (CRUD) listings with image support.
 - **Marketplace**: Browse and search listings with filtering (Category, Search text).
 - **Trade System**:
-  - Propose trades by offering your items for others'.
-  - Accept, Reject, or Cancel trade proposals.
-  - View full transaction history.
+  - Compare your inventory with a requested item, starting with the closest estimated values.
+  - Open pending, accepted or completed trades from the dashboard.
+  - Search the trade inbox by partner, item or message and filter by direction and status.
+  - Confirm receipt separately for each business.
+- **Private chat** — Open **Chat** in the trade inbox to negotiate a pending offer or arrange an accepted exchange. The two participants can read their conversation after the trade closes.
+- **Business reviews** — After completion, each partner can post one rating from 1 to 5 stars and an optional comment. Select a rating in the marketplace, listing details or inbox to read reviews.
 - **Responsive UI**: Modern design using Tailwind CSS.
 
 ## 📸 Screenshots
@@ -84,11 +87,14 @@ The application will be a full-stack web application using the MERN stack (Mongo
 
 **Trade/Exchange Mechanism**:
 - **Propose Trade**: User A proposes an item in exchange for User B's item.
-- **Trade Lifecycle**: `Pending` → `Accepted` → `Completed`.
+- The recipient can accept or reject a pending offer. The sender can withdraw it.
+- Acceptance reserves both listings. Either business can cancel before the first receipt confirmation.
+- Each business selects **Confirm receipt** after receiving its item. The second confirmation completes the trade and cancels other pending offers for either listing.
 
 **Transaction History**:
 - **Logs**: Immutable record of completed trades.
 - **Dashboard**: View past trades and active proposals.
+- **Inbox**: Chat and trade updates arrive through an authenticated event stream. Search covers partners, item titles, proposal notes and the most recent chat message.
 
 #### 4. Non-Functional Requirements
 - **Performance**: Server-side pagination, React code-splitting.
@@ -123,6 +129,7 @@ The system follows a classic **3-Tier Architecture** (MERN Stack).
 - `listingInitiator`, `listingReceiver` (Ref: Listing)
 - `status` ('pending', 'accepted', 'rejected', 'completed', 'cancelled')
 - `message` (String)
+- `confirmedBy` (Array of User IDs)
 
 #### API Design (RESTful)
 **Auth Routes**
@@ -133,14 +140,20 @@ The system follows a classic **3-Tier Architecture** (MERN Stack).
 **Listing Routes**
 - `POST /api/listings` (Create)
 - `GET /api/listings` (Read All)
+- `GET /api/listings/mine/available` (Available inventory for the signed-in business)
 - `GET /api/listings/:id` (Read One)
 - `PUT /api/listings/:id` (Update)
 - `DELETE /api/listings/:id` (Delete)
 
 **Trade Routes**
 - `POST /api/trades` (Propose)
-- `GET /api/trades/history` (View History)
-- `PUT /api/trades/:id/:action` (Accept/Reject/Cancel)
+- `GET /api/trades` (Inbox and history)
+- `GET /api/trades/summary` (Dashboard counts)
+- `GET /api/trades/events` (Authenticated server-sent events for inbox updates)
+- `GET /api/trades/:id/messages` and `POST /api/trades/:id/messages` (Private history and new messages)
+- `POST /api/trades/:id/reviews` (Rate the other participant after completion)
+- `GET /api/trades/reviews/:business` (Reviews for a business ID)
+- `PUT /api/trades/:id` accepts a JSON `status` of `accepted`, `rejected`, `cancelled` or `completed`. Sending `completed` records the caller's confirmation. Check the returned status to see if both parties have confirmed.
 
 #### Security Strategy
 - **JWT**: Stateless session management.
@@ -208,12 +221,14 @@ sequenceDiagram
     
     Note over Init, Rec: Resolution Phase
     Rec->>UI: Click "Accept"
-    UI->>API: PUT /trades/:id/accept
-    API->>DB: Update Trade (Status: Accepted)
-    API->>DB: Update Initiator Listing (Status: Traded)
-    API->>DB: Update Receiver Listing (Status: Traded)
-    DB-->>API: Success
-    API-->>UI: Trade Completed Notification
+    UI->>API: PUT /api/trades/:id (accepted)
+    API->>DB: Reserve both listings and accept trade
+    loop Each business confirms receipt
+        UI->>API: PUT /api/trades/:id (completed)
+        API->>DB: Record confirmation for signed-in participant
+    end
+    API->>DB: Mark both listings traded and cancel competing proposals
+    API-->>UI: Trade completed
 ```
 
 ### 2. Data Models & Flow
@@ -278,7 +293,7 @@ graph LR
 ## 📦 Installation & Run
 
 ### Prerequisites
-- Node.js (v14+)
+- Node.js (v22.12+)
 - MongoDB (Running locally or a Cloud URI)
 
 ### 1. Backend Setup
@@ -286,7 +301,7 @@ graph LR
 cd server
 npm install
 # Create a .env file based on strict requirements or use default:
-# PORT=5000
+# PORT=5001
 # MONGO_URI=mongodb://localhost:27017/barter-app
 # JWT_SECRET=your_secret_key
 npm run dev
@@ -298,6 +313,16 @@ cd client
 npm install
 npm run dev
 ```
+
+The frontend uses `http://localhost:5001/api` by default. Set `VITE_API_URL` in `client/.env` if your API runs elsewhere.
+
+For a local walkthrough, sign in to separate browser profiles as two businesses and propose a trade. Open **Trade inbox → Chat** in both sessions. Accept the proposal and confirm receipt from each account to unlock the review form.
+
+MongoDB stores messages and reviews. Live updates currently run within one API process. Multiple API instances would need a shared event broker to deliver updates across instances.
+
+### Verification
+
+Run `npm test` in `server` with MongoDB listening on `127.0.0.1:27017`. Set `TEST_MONGO_PORT` to use another local port. The tests use a randomly named temporary database and remove it afterward. Run `npm run lint` and `npm run build` in `client` to check the frontend.
 
 ## 🤝 Contributing
 Self-project for portfolio/learning purposes.

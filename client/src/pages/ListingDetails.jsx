@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
+import BusinessRating from '../components/BusinessRating';
 import { useAuth } from '../context/AuthContext';
-import { ArrowLeft, User, DollarSign, Tag, Info, AlertCircle, Edit, ExternalLink } from 'lucide-react';
+import { ArrowLeft, User, DollarSign, Edit, ExternalLink } from 'lucide-react';
 
 const ListingDetails = () => {
     const { id } = useParams();
@@ -18,7 +19,7 @@ const ListingDetails = () => {
                 const { data } = await api.get(`/listings/${id}`);
                 setListing(data.data);
                 setLoading(false);
-            } catch (err) {
+            } catch {
                 setError('Failed to fetch product details');
                 setLoading(false);
             }
@@ -37,7 +38,7 @@ const ListingDetails = () => {
             <div className="max-w-5xl mx-auto">
                 {/* Navigation */}
                 <button onClick={() => navigate(-1)} className="flex items-center text-gray-500 hover:text-gray-900 mb-8 transition-colors">
-                    <ArrowLeft className="h-5 w-5 mr-2" /> Back to Marketplace
+                    <ArrowLeft className="h-5 w-5 mr-2" /> Back
                 </button>
 
                 <div className="bg-white rounded-2xl shadow-xl overflow-hidden border border-gray-100">
@@ -69,7 +70,7 @@ const ListingDetails = () => {
                             <div className="flex justify-between items-start">
                                 <div>
                                     <h1 className="text-3xl font-extrabold text-gray-900 mb-2">{listing.title}</h1>
-                                    <div className="flex items-center text-gray-500 text-sm mb-6">
+                                    <div className="flex items-center text-gray-500 text-sm mb-1">
                                         <User className="h-4 w-4 mr-1" />
                                         <span>Listed by {listing.owner?.username}</span>
                                         <span className="mx-2">•</span>
@@ -77,6 +78,7 @@ const ListingDetails = () => {
                                             {listing.status.charAt(0).toUpperCase() + listing.status.slice(1)}
                                         </span>
                                     </div>
+                                    <div className="mb-6"><BusinessRating business={listing.owner} /></div>
                                 </div>
                             </div>
 
@@ -102,7 +104,9 @@ const ListingDetails = () => {
                             </div>
 
                             <div className="pt-6 border-t border-gray-100">
-                                {isOwner ? (
+                                {listing.status !== 'available' ? (
+                                    <p className="text-gray-600">This item is no longer available for trade.</p>
+                                ) : isOwner ? (
                                     <Link
                                         to={`/edit-listing/${listing._id}`}
                                         className="w-full flex justify-center items-center px-6 py-3 border border-gray-300 rounded-xl text-gray-700 bg-white hover:bg-gray-50 font-medium transition-colors"

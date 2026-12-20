@@ -1,0 +1,216 @@
+const { before, after, test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const express = require('express');
+const mongoose = require('mongoose');
+const User = require('../models/User');
+const Listing = require('../models/Listing');
+
+let server, origin, sender, receiver, other;
+
+before(async () => {
+    process.env.JWT_SECRET = randomUUID();
+    const port = Number(process.env.TEST_MONGO_PORT || 27017);
+    await mongoose.connect(`mongodb://127.0.0.1:${port}/barter_test_${randomUUID()}`, {
+        serverSelectionTimeoutMS: 3000
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/trades', require('../routes/trades'));
+    app.use('/listings', require('../routes/listings'));
+    app.use('/auth', require('../routes/auth'));
+    await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
+    origin = 'http://127.0.0.1:' + server.address().port;
+    [sender, receiver, other] = await User.create(['sender', 'receiver', 'other'].map(username => ({
+        username, email: username + '@test.com', password: randomUUID()
+    })));
+});
+
+after(async () => {
+    server?.close();
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+});
+
+async function request(user, path, method = 'GET', body) {
+    const response = await fetch(origin + path, {
+        method,
+        headers: { Authorization: 'Bearer ' + user.getSignedJwtToken(), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    return { code: response.status, ...result };
+}
+
+function item(user) {
+    return Listing.create({
+        owner: user._id, title: user.username, description: 'Test', category: 'Other', estimatedValue: 80
+    });
+}
+
+async function propose(user, offered, requested) {
+    return request(user, '/trades', 'POST', {
+        listingInitiatorId: offered.id, listingReceiverId: requested.id
+    });
+}
+
+const change = (user, trade, status) => request(user, '/trades/' + trade._id, 'PUT', { status });
+
+test('trade inbox, ownership and dashboard counts survive a session refresh', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    assert.equal((await request(sender, '/auth/me')).data.id, sender.id);
+    assert.equal((await propose(other, offered, requested)).code, 403);
+    assert.equal((await propose(sender, offered, offered)).code, 403);
+    const { data: trade } = await propose(sender, offered, requested);
+    assert.equal((await request(receiver, '/trades/summary')).data.incoming, 1);
+    assert.equal((await request(sender, '/trades/summary')).data.sent, 1);
+    assert.equal((await request(receiver, '/trades')).data[0].listingInitiator._id, offered.id);
+    assert.deepEqual((await request(other, '/trades')).data, []);
+    assert.equal((await change(sender, trade, 'accepted')).code, 403);
+    assert.equal((await change(receiver, trade, 'cancelled')).code, 403);
+    assert.equal((await change(sender, trade, 'completed')).code, 409);
+    assert.equal((await change(receiver, trade, 'rejected')).code, 200);
+    assert.equal((await change(receiver, trade, 'accepted')).code, 409);
+});
+
+test('completion requires both participants and closes conflicting proposals', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    const alternative = await item(other);
+    const { data: trade } = await propose(sender, offered, requested);
+    const { data: competing } = await propose(other, alternative, requested);
+    assert.equal((await change(receiver, trade, 'accepted')).code, 200);
+    assert.equal((await change(receiver, competing, 'accepted')).code, 409);
+    assert.equal((await propose(other, alternative, requested)).code, 409);
+    assert.equal((await request(receiver, '/listings/' + requested.id, 'DELETE')).code, 409);
+    assert.equal((await change(other, trade, 'completed')).code, 403);
+    const first = await change(sender, trade, 'completed');
+    assert.equal(first.data?.status, 'accepted', JSON.stringify(first));
+    assert.deepEqual(first.data.confirmedBy, [sender.id]);
+    assert.equal((await change(sender, trade, 'completed')).code, 409);
+    assert.equal((await change(receiver, trade, 'cancelled')).code, 409);
+    assert.equal((await Listing.findById(requested.id)).status, 'pending');
+    assert.equal((await change(receiver, trade, 'completed')).data.status, 'completed');
+    assert.equal((await change(receiver, trade, 'cancelled')).code, 409);
+    assert.equal((await Listing.findById(offered.id)).status, 'traded');
+    assert.equal((await Listing.findById(requested.id)).status, 'traded');
+    assert.equal((await Listing.findById(alternative.id)).status, 'available');
+    assert.equal((await request(other, '/trades')).data.find(t => t._id === competing._id).status, 'cancelled');
+});
+
+test('concurrent offers reserve one pair only and cancellation releases it', async () => {
+    const requested = await item(receiver);
+    const offers = [await item(sender), await item(other)];
+    const trades = await Promise.all(offers.map((offer, i) => propose([sender, other][i], offer, requested)));
+    const results = await Promise.all(trades.map(t => change(receiver, t.data, 'accepted')));
+    assert.deepEqual(results.map(r => r.code).sort(), [200, 409]);
+    const winner = results.findIndex(r => r.code === 200);
+    assert.equal((await Listing.findById(offers[1 - winner].id)).status, 'available');
+    await change(receiver, trades[1 - winner].data, 'rejected');
+    assert.equal((await Listing.findById(requested.id)).status, 'pending');
+    assert.equal((await change(receiver, trades[winner].data, 'cancelled')).code, 200);
+    assert.equal((await Listing.findById(requested.id)).status, 'available');
+    assert.equal((await Listing.findById(offers[winner].id)).status, 'available');
+});
+
+test('the picker lists only available inventory and reservations cannot be edited away', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    const inventory = async () => (await request(sender, '/listings/mine/available')).data.map(t => t._id);
+    assert.ok((await inventory()).includes(offered.id));
+    assert.ok(!(await inventory()).includes(requested.id));
+    const { data: trade } = await propose(sender, offered, requested);
+    await change(receiver, trade, 'accepted');
+    assert.ok(!(await inventory()).includes(offered.id));
+    const path = '/listings/' + offered.id;
+    assert.equal((await request(sender, path, 'PUT', { status: 'available' })).code, 400);
+    assert.equal((await request(sender, path, 'PUT', { title: 'Renamed' })).code, 409);
+    assert.equal((await change(sender, trade, 'cancelled')).code, 200);
+    assert.ok((await inventory()).includes(offered.id));
+    assert.equal((await request(sender, path, 'PUT', { title: 'Renamed' })).code, 200);
+});
+
+test('simultaneous receipt confirmations complete an exchange exactly once', async () => {
+    const { data: trade } = await propose(sender, await item(sender), await item(receiver));
+    await change(receiver, trade, 'accepted');
+    const results = await Promise.all([sender, receiver].map(user => change(user, trade, 'completed')));
+    assert.deepEqual(results.map(r => r.data.status).sort(), ['accepted', 'completed']);
+    const completed = results.find(r => r.data.status === 'completed').data;
+    assert.deepEqual(completed.confirmedBy.sort(), [sender.id, receiver.id].sort());
+});
+
+test('private chat streams updates, persists messages and closes when the offer ends', async () => {
+    const { data: trade } = await propose(sender, await item(sender), await item(receiver));
+    const path = '/trades/' + trade._id + '/messages';
+    assert.equal((await fetch(origin + '/trades/events')).status, 401);
+    assert.equal((await request(other, path)).code, 404);
+    assert.equal((await request(other, path, 'POST', { text: 'private' })).code, 404);
+    assert.equal((await request(sender, path, 'POST', { text: ' ' })).code, 400);
+    assert.equal((await request(sender, path, 'POST', { text: 'x', sender: receiver.id })).code, 400);
+    assert.equal((await request(sender, path, 'POST', { text: 'x'.repeat(1001) })).code, 400);
+    const controller = new AbortController();
+    const response = await fetch(origin + '/trades/events', {
+        headers: { Authorization: 'Bearer ' + receiver.getSignedJwtToken() },
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
+    });
+    try {
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        assert.match((await reader.read()).value, /data: refresh/);
+        const first = await request(sender, path, 'POST', { text: '  Delivery on Tuesday?  ' });
+        assert.equal(first.code, 201);
+        assert.equal(first.data.sender, sender.id);
+        assert.equal(first.data.text, 'Delivery on Tuesday?');
+        assert.equal((await reader.read()).value, 'data: refresh\n\n');
+        assert.equal((await request(receiver, path)).data[0]._id, first.data._id);
+        await change(receiver, trade, 'accepted');
+        const reply = await request(receiver, path, 'POST', { text: 'Yes!' });
+        assert.equal(reply.code, 201);
+        const inbox = await request(sender, '/trades');
+        assert.equal(inbox.data.find(t => t._id === trade._id).lastMessage._id, reply.data._id);
+        assert.equal((await request(sender, path + '?before=' + reply.data._id)).data[0]._id, first.data._id);
+        await change(sender, trade, 'cancelled');
+        assert.equal((await request(sender, path, 'POST', { text: 'Late' })).code, 409);
+        assert.equal((await request(sender, path)).data.length, 2);
+    } finally {
+        controller.abort();
+    }
+});
+
+test('only verified partners can submit one rating each, and listings show the business average', async () => {
+    const offered = await item(sender);
+    const requested = await item(receiver);
+    const { data: trade } = await propose(sender, offered, requested);
+    const path = '/trades/' + trade._id + '/reviews';
+    const review = { stars: 5, comment: 'Prompt delivery' };
+    assert.equal((await request(sender, path, 'POST', review)).code, 409);
+    await change(receiver, trade, 'accepted');
+    await change(sender, trade, 'completed');
+    assert.equal((await request(receiver, path, 'POST', review)).code, 409);
+    await change(receiver, trade, 'completed');
+    assert.equal((await request(other, path, 'POST', review)).code, 404);
+    for (const body of [{ stars: 0 }, { stars: 6 }, { stars: 2.5 }, { ...review, business: other.id }, { ...review, comment: 'x'.repeat(501) }]) {
+        assert.equal((await request(sender, path, 'POST', body)).code, 400);
+    }
+    const attempts = await Promise.all([1, 2].map(() => request(sender, path, 'POST', review)));
+    assert.deepEqual(attempts.map(r => r.code).sort(), [201, 409]);
+    assert.equal((await request(receiver, path, 'POST', { stars: 3 })).code, 201);
+    const second = (await propose(other, await item(other), await item(receiver))).data;
+    await change(receiver, second, 'accepted');
+    await change(receiver, second, 'completed');
+    await change(other, second, 'completed');
+    assert.equal((await request(other, '/trades/' + second._id + '/reviews', 'POST', { stars: 4 })).code, 201);
+    const rating = { average: 4.5, count: 2 };
+    const active = await item(receiver);
+    assert.deepEqual((await request(sender, '/listings/' + active.id)).data.owner.rating, rating);
+    const listings = (await request(sender, '/listings?limit=100')).data;
+    assert.deepEqual(listings.find(l => l._id === active.id).owner.rating, rating);
+    const received = (await request(other, '/trades/reviews/' + receiver.id)).data;
+    assert.equal(received.length, 2);
+    assert.equal(received[1].author.username, sender.username);
+    assert.equal(received[1].author.email, undefined);
+    assert.equal(received[1].trade, undefined);
+    const inbox = (await request(sender, '/trades')).data.find(t => t._id === trade._id);
+    assert.equal(inbox.myReview.stars, 5);
+    assert.deepEqual(inbox.receiver.rating, rating);
+});

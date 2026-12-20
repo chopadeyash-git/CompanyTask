@@ -31,7 +31,7 @@ const EditListing = () => {
                     images: item.images && item.images.length > 0 ? item.images[0] : ''
                 });
                 setLoading(false);
-            } catch (err) {
+            } catch {
                 setError('Failed to load listing details.');
                 setLoading(false);
             }

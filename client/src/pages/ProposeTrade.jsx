@@ -1,128 +1,107 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { TradeItem, ValueComparison } from '../components/TradeItem';
 
 const ProposeTrade = () => {
     const { receiverListingId } = useParams();
-    const [receiverListing, setReceiverListing] = useState(null);
-    const [myListings, setMyListings] = useState([]);
-    const [selectedListingId, setSelectedListingId] = useState('');
+    const [requested, setRequested] = useState(null);
+    const [inventory, setInventory] = useState([]);
+    const [offer, setOffer] = useState(null);
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
+    const [sending, setSending] = useState(false);
     const { user } = useAuth();
     const navigate = useNavigate();
 
     useEffect(() => {
-        const fetchData = async () => {
-            try {
-                // Fetch receiver listing
-                const resList = await api.get(`/listings/${receiverListingId}`);
-                setReceiverListing(resList.data.data);
-
-                // Fetch my listings to offer
-                // Assuming there's an endpoint to get my listings or filter by owner?
-                // Wait, the API I built: `GET /listings` returns all. 
-                // I should probably add a query param `owner=userId` or filter client side (bad for scale but ok for MVP)
-                // Or I can add `GET /listings/my` endpoint?
-                // Let's rely on client side filtering of the general list for MVP or add `owner` query param support in backend.
-                // Looking at backend `routes/listings.js`: `const query = {}; ...`
-                // It doesn't support `owner` filter explicitly in `req.query` destructuring but I can add it potentially.
-                // Actually, let's just fetch all and filter client side for now since I didn't verify backend owner filter support.
-                // Wait, checking `routes/listings.js`:
-                /*
-                    const { page = 1, limit = 10, search, category, status } = req.query;
-                    const query = {};
-                    if (status) query.status = status; ...
-                */
-                // It does NOT support owner filter. I should probably add it or just filter client side. SInce pagination is there, filtering client side is risky if my items are on page 2.
-                // I will add owner support to backend or just add a `/my-listings` endpoint.
-
-                // Let's do a quick fix: filter on backend by adding `owner` to query logic if passed.
-                // But I can't change backend right now easily without context switch. 
-                // Let's assume I can fetch all for now (MVP scale).
-
-                const resMy = await api.get('/listings?limit=100'); // Get many
-                const myItems = resMy.data.data.filter(item => item.owner._id === user.id && item.status === 'available');
-                setMyListings(myItems);
-
-            } catch (err) {
-                console.error("Failed to load data", err);
+        const controller = new AbortController();
+        const options = { signal: controller.signal };
+        Promise.all([
+            api.get(`/listings/${receiverListingId}`, options),
+            api.get('/listings/mine/available', options)
+        ]).then(([listing, items]) => {
+            const target = listing.data.data;
+            if (target.status !== 'available' || target.owner?._id === user.id) {
+                setError('You can only request available items from another business.');
+                return;
             }
-        };
-        fetchData();
+            const gap = item => Math.abs(item.estimatedValue - target.estimatedValue);
+            setInventory(items.data.data.sort((a, b) => gap(a) - gap(b)));
+            setRequested(target);
+        }).catch(() => {
+            if (!controller.signal.aborted) setError('Unable to load the listings. Please try again.');
+        });
+        return () => controller.abort();
     }, [receiverListingId, user.id]);
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!selectedListingId) {
-            setError('Please select an item to trade');
-            return;
-        }
-
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+        if (!offer || sending) return;
+        setSending(true);
+        setError('');
         try {
             await api.post('/trades', {
-                listingReceiverId,
-                listingInitiatorId: selectedListingId,
+                listingReceiverId: requested._id,
+                listingInitiatorId: offer._id,
                 message
             });
-            navigate('/trade-history');
+            navigate('/trade-history?view=sent');
         } catch (err) {
             setError(err.response?.data?.error || 'Failed to propose trade');
+            setSending(false);
         }
     };
 
-    if (!receiverListing) return <div>Loading...</div>;
-
     return (
-        <div className="max-w-2xl mx-auto px-4 py-8">
-            <h1 className="text-2xl font-bold text-gray-900 mb-6">Propose Trade</h1>
-
-            <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
-                <h3 className="font-medium text-gray-700">You are requesting:</h3>
-                <p className="text-xl font-bold">{receiverListing.title}</p>
-                <p className="text-sm text-gray-500">Value: ${receiverListing.estimatedValue}</p>
-            </div>
-
-            {error && <p className="text-red-500 mb-4">{error}</p>}
-
-            <form onSubmit={handleSubmit} className="space-y-6">
-                <div>
-                    <label className="block text-sm font-medium text-gray-700">Select Item to Offer</label>
-                    <div className="mt-2 grid gap-4 grid-cols-1 sm:grid-cols-2">
-                        {myListings.length === 0 && <p className="text-gray-500">You have no available items to trade.</p>}
-                        {myListings.map(item => (
-                            <div
-                                key={item._id}
-                                className={`border rounded-lg p-3 cursor-pointer ${selectedListingId === item._id ? 'border-blue-500 ring-2 ring-blue-200' : 'hover:border-gray-400'}`}
-                                onClick={() => setSelectedListingId(item._id)}
-                            >
-                                <div className="font-medium">{item.title}</div>
-                                <div className="text-sm text-gray-500">${item.estimatedValue}</div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                <div>
-                    <label className="block text-sm font-medium text-gray-700">Message (Optional)</label>
-                    <textarea
-                        className="mt-1 block w-full px-3 py-2 border rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
-                        rows={3}
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                    />
-                </div>
-
-                <button
-                    type="submit"
-                    disabled={myListings.length === 0}
-                    className="w-full py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400"
-                >
-                    Send Proposal
-                </button>
-            </form>
-        </div>
+        <main className="max-w-2xl mx-auto px-4 py-8">
+            <Link className="flex items-center gap-2 text-sm text-indigo-700" to={`/listings/${receiverListingId}`}>
+                <ArrowLeft size={16} /> Back to listing
+            </Link>
+            <h1 className="text-3xl font-bold my-6">Propose a trade</h1>
+            {error && <p role="alert" className="text-red-700 mb-4">{error}</p>}
+            {!requested && !error && <p role="status">Loading inventory…</p>}
+            {requested && (
+                <form onSubmit={handleSubmit} className="space-y-6 bg-white border rounded-2xl p-5 sm:p-8">
+                    <TradeItem item={requested} label={`You request from ${requested.owner?.username}`} />
+                    <fieldset className="border-t pt-4">
+                        <legend className="float-left w-full font-semibold">Choose your offer</legend>
+                        {inventory.length === 0 ? (
+                            <p className="clear-both pt-2 text-gray-600">You have no available items. <Link className="text-indigo-700 underline" to="/create-listing">List an item</Link></p>
+                        ) : (
+                            <>
+                                <p className="clear-both text-sm text-gray-500">Closest estimated values first</p>
+                                <div className="mt-3 grid gap-3 sm:grid-cols-2 max-h-80 overflow-auto p-1">
+                                    {inventory.map(item => (
+                                        <label key={item._id} className="flex gap-3 items-center border rounded-xl p-3 cursor-pointer has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
+                                            <input type="radio" name="offer" checked={offer?._id === item._id}
+                                                onChange={() => setOffer(item)} className="accent-indigo-600" />
+                                            <span className="font-medium min-w-0 break-words">{item.title}
+                                                <span className="block text-sm text-gray-600">${item.estimatedValue.toLocaleString('en-US')} · {item.condition}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <div aria-live="polite" className="mt-2"><ValueComparison give={offer} receive={requested} /></div>
+                            </>
+                        )}
+                    </fieldset>
+                    {inventory.length > 0 && (
+                        <>
+                            <label className="block text-sm font-medium">Message (optional)
+                                <textarea className="mt-2 block w-full p-3 border rounded-xl" rows={3} maxLength={1000}
+                                    value={message} onChange={e => setMessage(e.target.value)} />
+                            </label>
+                            <button disabled={!offer || sending} className="w-full py-3 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700">
+                                {sending ? 'Sending…' : 'Send proposal'}
+                            </button>
+                        </>
+                    )}
+                </form>
+            )}
+        </main>
     );
 };
 

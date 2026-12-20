@@ -93,10 +93,10 @@ router.post('/login', async (req, res) => {
 // @access  Private
 router.get('/me', protect, async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
+        const user = req.user;
         res.status(200).json({
             success: true,
-            data: user
+            data: { ...user.toObject(), id: user.id }
         });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
