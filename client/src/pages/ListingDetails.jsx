@@ -79,7 +79,7 @@ const ListingDetails = () => {
                                     <h1 className="text-3xl font-extrabold text-gray-900 mb-2">{listing.title}</h1>
                                     <div className="flex items-center text-gray-500 text-sm mb-1">
                                         <User className="h-4 w-4 mr-1" />
-                                        <span>Listed by {listing.owner?.username}</span>
+                                        <Link to={`/businesses/${listing.owner?._id}`}>Listed by {listing.owner?.username}</Link>
                                         <span className="mx-2">•</span>
                                         <span className={`font-medium ${listing.status === 'available' ? 'text-green-600' : 'text-yellow-600'}`}>
                                             {listing.status.charAt(0).toUpperCase() + listing.status.slice(1)}

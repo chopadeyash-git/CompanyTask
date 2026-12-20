@@ -3,6 +3,11 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 
 const UserSchema = new mongoose.Schema({
+    company: { type: String, trim: true, maxlength: 100, default: '' },
+    industry: { type: String, trim: true, maxlength: 100, default: '' },
+    location: { type: String, trim: true, maxlength: 100, default: '' },
+    bio: { type: String, trim: true, maxlength: 1000, default: '' },
+    website: { type: String, trim: true, maxlength: 300, default: '' },
     username: {
         type: String,
         required: true,

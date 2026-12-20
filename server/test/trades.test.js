@@ -21,6 +21,7 @@ before(async () => {
     app.use('/auth', require('../routes/auth'));
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
+    app.use('/businesses', require('../routes/businesses'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + server.address().port;
     [sender, receiver, other] = await User.create(['sender', 'receiver', 'other'].map(username => ({
@@ -263,4 +264,16 @@ test('marketplace filters run before pagination and treat search as literal text
     for (const invalid of ['page=-1', 'limit=0', 'minValue=50&maxValue=1', 'sort=invalid']) {
         assert.equal((await request(sender, '/listings?' + invalid)).code, 400);
     }
+});
+
+test('business profiles expose public fields and only update the current business', async () => {
+    assert.equal((await request(sender, '/businesses/me', 'PUT', { company: 'Acorn', location: 'Pune' })).code, 200);
+    const result = await request(receiver, '/businesses/' + sender.id);
+    assert.equal(result.data.company, 'Acorn');
+    assert.equal(result.data.email, undefined);
+    assert.equal(result.data.password, undefined);
+    assert.ok(result.listings.every(item => item.owner._id === sender.id && item.status === 'available'));
+    assert.equal((await request(sender, '/businesses/me', 'PUT', { role: 'admin' })).code, 400);
+    assert.equal((await request(sender, '/businesses/me', 'PUT', { website: 'javascript:alert(1)' })).code, 400);
+    assert.equal((await request(other, '/businesses/' + other.id)).data.company, '');
 });

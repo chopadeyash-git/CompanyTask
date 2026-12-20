@@ -43,6 +43,7 @@ const tradeRoutes = require('./routes/trades');
 app.use('/api/auth', authRoutes);
 app.use('/api/listings', listingRoutes);
 app.use('/api/trades', tradeRoutes);
+app.use('/api/businesses', require('./routes/businesses'));
 app.use('/api/wishlist', require('./routes/wishlist'));
 app.use('/api/notifications', require('./routes/notifications'));
 

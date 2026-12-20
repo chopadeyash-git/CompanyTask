@@ -31,7 +31,7 @@ export default function Navigation() {
                     ))}
                 </div>
                 <div className="flex items-center gap-4 text-sm">
-                    <span className="hidden lg:block max-w-40 truncate text-gray-600">{user.username}</span>
+                    <Link to={`/businesses/${user.id}`} className="max-w-28 truncate text-indigo-700">My profile</Link>
                     <Notifications />
                     <button onClick={logout} className="font-medium text-gray-700 hover:text-red-600">Sign out</button>
                 </div>
