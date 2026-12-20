@@ -10,7 +10,8 @@ const listingSchema = Joi.object({
     title: Joi.string().required(),
     description: Joi.string().required(),
     category: Joi.string().valid('Electronics', 'Furniture', 'Clothing', 'Services', 'Vehicles', 'Other').required(),
-    estimatedValue: Joi.number().required(),
+    estimatedValue: Joi.number().min(0).required(),
+    location: Joi.string().trim().max(100).allow(''),
     condition: Joi.string().valid('New', 'Like New', 'Good', 'Fair', 'Poor'),
     images: Joi.array().items(Joi.string().uri())
 });
@@ -45,24 +46,42 @@ router.post('/', protect, async (req, res) => {
 // @access  Public
 router.get('/', async (req, res) => {
     try {
-        const { page = 1, limit = 10, search, category, status } = req.query;
-
-        // Build query
-        const query = {};
-        if (status) query.status = status;
-        else query.status = 'available'; // Default to available only
-
+        const schema = Joi.object({
+            page: Joi.number().integer().min(1).max(100000).default(1),
+            limit: Joi.number().integer().min(1).max(100).default(12),
+            search: Joi.string().trim().max(100).allow(''),
+            category: Joi.string().valid('Electronics', 'Furniture', 'Clothing', 'Services', 'Vehicles', 'Other', ''),
+            condition: Joi.string().valid('New', 'Like New', 'Good', 'Fair', 'Poor', ''),
+            status: Joi.string().valid('available', 'pending', 'traded').default('available'),
+            location: Joi.string().trim().max(100).allow(''),
+            minValue: Joi.number().min(0),
+            maxValue: Joi.number().min(Joi.ref('minValue', { adjust: value => value ?? 0 })),
+            sort: Joi.string().valid('newest', 'oldest', 'valueAsc', 'valueDesc').default('newest')
+        });
+        const { error, value } = schema.validate(req.query);
+        if (error) return res.status(400).json({ error: error.details[0].message });
+        const { page, limit, search, category, condition, status, location, minValue, maxValue, sort } = value;
+        const escape = text => Array.from(text, char => '^$.*+?()[]{}|\\'.includes(char) ? '\\' + char : char).join('');
+        const query = { status };
         if (category) query.category = category;
-
-        if (search) {
-            query.$text = { $search: search };
+        if (condition) query.condition = condition;
+        if (search) query.$or = ['title', 'description'].map(field => ({ [field]: { $regex: escape(search), $options: 'i' } }));
+        if (location) query.location = { $regex: escape(location), $options: 'i' };
+        if (minValue !== undefined || maxValue !== undefined) {
+            query.estimatedValue = {};
+            if (minValue !== undefined) query.estimatedValue.$gte = minValue;
+            if (maxValue !== undefined) query.estimatedValue.$lte = maxValue;
         }
+        const order = {
+            newest: { createdAt: -1, _id: -1 }, oldest: { createdAt: 1, _id: 1 },
+            valueAsc: { estimatedValue: 1, _id: 1 }, valueDesc: { estimatedValue: -1, _id: -1 }
+        }[sort];
 
         const listings = await Listing.find(query)
             .populate('owner', 'username email')
             .limit(limit * 1)
             .skip((page - 1) * limit)
-            .sort({ createdAt: -1 }).lean();
+            .sort(order).lean();
         await Review.attachRatings(listings.map(item => item.owner));
 
         const count = await Listing.countDocuments(query);
@@ -70,6 +89,7 @@ router.get('/', async (req, res) => {
         res.status(200).json({
             success: true,
             data: listings,
+            total: count,
             totalPages: Math.ceil(count / limit),
             currentPage: page
         });

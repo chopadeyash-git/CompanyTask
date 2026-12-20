@@ -22,6 +22,7 @@ const ListingSchema = new mongoose.Schema({
         required: true,
         enum: ['Electronics', 'Furniture', 'Clothing', 'Services', 'Vehicles', 'Other']
     },
+    location: { type: String, trim: true, maxlength: 100, default: '' },
     estimatedValue: {
         type: Number,
         required: true

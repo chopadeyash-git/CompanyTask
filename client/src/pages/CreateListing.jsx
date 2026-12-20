@@ -7,6 +7,7 @@ const CreateListing = () => {
     const [formData, setFormData] = useState({
         title: '',
         description: '',
+        location: '',
         category: 'Electronics',
         estimatedValue: '',
         condition: 'Good',
@@ -71,6 +72,10 @@ const CreateListing = () => {
                         />
                     </div>
 
+                    <label className="block text-sm font-medium">Location
+                        <input name="location" maxLength={100} placeholder="City or region" value={formData.location}
+                            onChange={handleChange} className="mt-1 w-full border rounded-xl p-3" />
+                    </label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>

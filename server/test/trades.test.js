@@ -246,3 +246,21 @@ test('wishlists persist per account and repeated saves are idempotent', async ()
     await request(sender, path, 'DELETE');
     assert.equal((await request(sender, '/wishlist')).data.length, 0);
 });
+
+test('marketplace filters run before pagination and treat search as literal text', async () => {
+    await Listing.create([10, 20, 30].map(value => ({
+        owner: sender._id, title: 'Filter [test]', description: 'Fixture',
+        category: 'Services', condition: 'New', location: 'Pune',
+        estimatedValue: value
+    })));
+    const query = '/listings?search=%5Btest%5D&location=pune&category=Services&condition=New&minValue=15&maxValue=30&sort=valueDesc&limit=1';
+    const first = await request(sender, query);
+    assert.equal(first.code, 200, JSON.stringify(first));
+    assert.equal(first.total, 2);
+    assert.equal(first.data[0].estimatedValue, 30);
+    const second = await request(sender, query + '&page=2');
+    assert.equal(second.data[0].estimatedValue, 20);
+    for (const invalid of ['page=-1', 'limit=0', 'minValue=50&maxValue=1', 'sort=invalid']) {
+        assert.equal((await request(sender, '/listings?' + invalid)).code, 400);
+    }
+});
