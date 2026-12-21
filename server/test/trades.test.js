@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/recommendations', require('../routes/recommendations'));
     app.use('/wanted', require('../routes/wanted'));
     app.use('/media', require('../routes/media'));
     app.use('/admin', require('../routes/admin'));
@@ -359,4 +360,15 @@ test('wanted requests accept owned inventory and keep other responses private',a
     assert.equal((await request(other,'/wanted/'+wanted._id+'/close','PUT')).code,404);
     await request(sender,'/wanted/'+wanted._id+'/close','PUT');
     assert.equal((await request(other,'/wanted')).data.length,0);
+});
+
+test('recommendations exclude own and unavailable stock and explain mutual needs',async()=>{
+    await request(sender,'/wanted','POST',{title:'Need other items',category:'Other',location:'Pune'});
+    await request(receiver,'/wanted','POST',{title:'Need other items',category:'Other'});
+    const listing=await item(receiver);
+    const response=await request(sender,'/recommendations');
+    const match=response.data.find(row=>row.listing._id===listing.id);
+    assert.ok(match);
+    assert.ok(match.reasons.some(reason=>reason.includes('also wants')));
+    assert.ok(response.data.every(row=>row.listing.owner._id!==sender.id&&row.listing.status==='available'));
 });

@@ -8,6 +8,7 @@ const links = [
     ['/inventory', 'Inventory'],
     ['/wishlist', 'Wishlist'],
     ['/wanted', 'Wanted'],
+    ['/recommendations', 'Matches'],
     ['/create-listing', 'List item'],
     ['/trade-history', 'Trade inbox']
 ];
