@@ -38,9 +38,10 @@ const TradeSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['pending', 'accepted', 'rejected', 'completed', 'cancelled'],
+        enum: ['pending', 'accepted', 'rejected', 'completed', 'cancelled', 'expired'],
         default: 'pending'
     },
+    expiresAt: Date,
     message: {
         type: String,
         trim: true
@@ -55,6 +56,7 @@ const TradeSchema = new mongoose.Schema({
     }
 });
 
+TradeSchema.index({ status: 1, expiresAt: 1 });
 TradeSchema.index({ receiver: 1, status: 1 });
 TradeSchema.index({ initiator: 1, status: 1 });
 TradeSchema.index({ listingInitiator: 1, status: 1 });

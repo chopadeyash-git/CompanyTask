@@ -51,6 +51,11 @@ app.use('/api/businesses', require('./routes/businesses'));
 app.use('/api/wishlist', require('./routes/wishlist'));
 app.use('/api/notifications', require('./routes/notifications'));
 
+const expiryTimer = setInterval(() => {
+    require('./services/expireTrades').expireTrades().catch(err => console.error('Expiry check failed', err.message));
+}, 60000);
+expiryTimer.unref();
+
 app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
 });

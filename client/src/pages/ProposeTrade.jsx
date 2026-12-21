@@ -12,6 +12,7 @@ const ProposeTrade = () => {
     const [offers, setOffers] = useState([]);
     const [partnerItems, setPartnerItems] = useState([]);
     const [requestedIds, setRequestedIds] = useState([receiverListingId]);
+    const [deadline, setDeadline] = useState('');
     const [message, setMessage] = useState('');
     const [error, setError] = useState('');
     const [sending, setSending] = useState(false);
@@ -50,7 +51,8 @@ const ProposeTrade = () => {
             await api.post('/trades', {
                 receiverItems: requestedIds,
                 initiatorItems: offers.map(item => item._id),
-                message
+                message,
+                ...(deadline ? { expiresAt: new Date(deadline).toISOString() } : {})
             });
             navigate('/trade-history?view=sent');
         } catch (err) {
@@ -103,6 +105,9 @@ const ProposeTrade = () => {
                             <label className="block text-sm font-medium">Message (optional)
                                 <textarea className="mt-2 block w-full p-3 border rounded-xl" rows={3} maxLength={1000}
                                     value={message} onChange={e => setMessage(e.target.value)} />
+                            </label>
+                            <label className="block text-sm">Offer deadline (optional, your local time)
+                                <input type="datetime-local" value={deadline} onChange={e=>setDeadline(e.target.value)} className="block border p-3 rounded-lg mt-1" />
                             </label>
                             <button disabled={!offers.length || sending} className="w-full py-3 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700">
                                 {sending ? 'Sending…' : 'Send proposal'}

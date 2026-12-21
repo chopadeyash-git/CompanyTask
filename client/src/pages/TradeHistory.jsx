@@ -6,7 +6,7 @@ import { subscribeToTrades } from '../api/tradeEvents';
 import { useAuth } from '../context/AuthContext';
 import TradeCard from '../components/TradeCard';
 
-const statuses = ['pending', 'accepted', 'completed', 'rejected', 'cancelled'];
+const statuses = ['pending', 'accepted', 'completed', 'rejected', 'cancelled', 'expired'];
 const views = ['all', 'received', 'sent'];
 
 export default function TradeHistory() {

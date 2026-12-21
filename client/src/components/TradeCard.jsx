@@ -8,6 +8,7 @@ import { ArrowRightLeft, Check, Mail } from 'lucide-react';
 import { TradeItem, ValueComparison } from './TradeItem';
 
 const colors = {
+    expired: 'bg-gray-100 text-gray-600',
     pending: 'bg-amber-50 text-amber-800',
     accepted: 'bg-indigo-50 text-indigo-700',
     completed: 'bg-emerald-50 text-emerald-700',
@@ -82,6 +83,7 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
                 )}
                 {pending && !available && <p className="text-sm text-amber-800">A listing is unavailable. This offer can’t be accepted right now.</p>}
             </div>
+            {trade.expiresAt && <p className="px-5 pb-3 text-xs text-gray-500">Offer deadline · {new Date(trade.expiresAt).toLocaleString()}</p>}
             <footer className="px-5 sm:px-6 py-4 border-t border-gray-100 flex flex-wrap gap-3 items-center justify-between">
                 <ValueComparison give={total(giveItems)} receive={total(receiveItems)} />
                 {pending && (

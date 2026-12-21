@@ -16,10 +16,12 @@ const tradeSchema = Joi.object({
     listingInitiatorId: objectId.optional(),
     receiverItems: Joi.array().items(objectId).min(1).max(10).unique(),
     initiatorItems: Joi.array().items(objectId).min(1).max(10).unique(),
+    expiresAt: Joi.date().iso().greater('now'),
     message: Joi.string().trim().max(1000).allow('')
 }).xor('listingReceiverId', 'receiverItems').xor('listingInitiatorId', 'initiatorItems').required();
 
 router.use(protect);
+router.use(async (req,res,next) => { await require('../services/expireTrades').expireTrades(); next(); });
 router.use(conversations.router);
 router.use(require("./tradeExtras"));
 
@@ -44,7 +46,7 @@ router.post('/', async (req, res) => {
     const trade = await Trade.create({
         initiator: req.user._id, receiver: owner,
         listingInitiator: offeredIds[0], listingReceiver: requestedIds[0],
-        initiatorItems: offeredIds, receiverItems: requestedIds, message: value.message
+        initiatorItems: offeredIds, receiverItems: requestedIds, message: value.message, expiresAt: value.expiresAt
     });
     await Notification.send(owner, trade._id, 'New trade proposal received.');
     conversations.notify(owner);
@@ -68,7 +70,7 @@ router.post('/:id/counteroffer', async (req, res) => {
     if (!replacement || requested.length !== side(trade, 'initiator').length || replacement._id.equals(trade.listingReceiver)) {
         return res.status(409).json({ error: 'Choose a different available item. Both items must be available.' });
     }
-    const data = await Trade.findOneAndUpdate({ _id: trade._id, status: 'pending', __v: trade.__v }, {
+    const data = await Trade.findOneAndUpdate({ _id: trade._id, status: 'pending', __v: trade.__v, $or: [{expiresAt:null},{expiresAt:{$gt:new Date()}}] }, {
         $set: {
             initiator: trade.receiver, receiver: trade.initiator,
             listingInitiator: replacement._id, listingReceiver: requested[0]._id,
@@ -139,7 +141,7 @@ async function acceptTrade(trade) {
             claimed.push(item._id);
         }
         accepted = await Trade.findOneAndUpdate(
-            { _id: trade._id, status: 'pending', __v: trade.__v },
+            { _id: trade._id, status: 'pending', __v: trade.__v, $or: [{expiresAt:null},{expiresAt:{$gt:new Date()}}] },
             { status: 'accepted', updatedAt: new Date() },
             { new: true }
         );

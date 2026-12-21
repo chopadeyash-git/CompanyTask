@@ -387,3 +387,13 @@ test('delivery schedules require an accepted trade and confirmation from the oth
     assert.equal((await request(receiver,path+'/confirm','PUT',{revision:'old'})).code,409);
     assert.equal((await request(receiver,path+'/confirm','PUT',{revision})).data.schedule.confirmed,true);
 });
+
+test('expired proposals cannot be accepted and leave inventory available',async()=>{
+    const offered=await item(sender),requested=await item(receiver);
+    const trade=(await propose(sender,offered,requested)).data;
+    await require('../models/Trade').findByIdAndUpdate(trade._id,{expiresAt:new Date(Date.now()-1000)});
+    assert.equal((await change(receiver,trade,'accepted')).code,409);
+    assert.equal((await request(sender,'/trades')).data.find(row=>row._id===trade._id).status,'expired');
+    assert.equal((await Listing.findById(offered.id)).status,'available');
+    assert.equal((await request(sender,'/trades','POST',{listingInitiatorId:offered.id,listingReceiverId:requested.id,expiresAt:'2000-01-01T00:00:00Z'})).code,400);
+});
