@@ -25,10 +25,11 @@ export default function BusinessRating({ business }) {
     }
 
     if (!business) return null;
-    if (!rating) return <span className="text-xs text-gray-500">No reviews yet</span>;
+    if (!rating) return <span className="text-xs text-gray-500">{business.verified ? '✓ Verified business · ' : ''}No reviews yet</span>;
 
     return (
         <>
+            {business.verified && <span className="text-xs text-emerald-700 mr-2">✓ Verified business</span>}
             <button onClick={() => { dialog.current.showModal(); if (!loading) load(); }}
                 className="inline-flex items-center gap-1 text-sm text-gray-700 hover:text-indigo-700 hover:underline"
                 aria-label={`Read reviews of ${business.username}, ${rating.average.toFixed(1)} out of 5`}>

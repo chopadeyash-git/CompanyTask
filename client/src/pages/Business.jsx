@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import BusinessVerification from '../components/BusinessVerification';
 import BusinessRating from '../components/BusinessRating';
 import ListingCard from '../components/ListingCard';
 
@@ -56,6 +57,7 @@ export default function Business() {
                     {profile.website && /^https?:\/\//i.test(profile.website) && <a href={profile.website} target="_blank" rel="noopener noreferrer" className="inline-block text-indigo-700 mt-3">Visit website</a>}
                     <p className="text-sm text-gray-500 mt-4">Member since {new Date(profile.createdAt).toLocaleDateString()}</p>
                 </>}
+                {id === user.id && <BusinessVerification />}
             </section>
             <h2 className="text-xl font-bold mb-4">Available listings</h2>
             {!items.length && <p>No available listings yet.</p>}

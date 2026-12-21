@@ -29,12 +29,22 @@ export default function Admin() {
     if (user.role !== 'admin') return <p className="p-8">Administrator access required.</p>;
     return <main className="max-w-5xl mx-auto p-6">
         <h1 className="text-3xl font-bold">Admin dashboard</h1>
-        <div className="flex gap-6 my-6">{['reports','disputes','listings','users'].map(tab => <button key={tab}
+        <div className="flex gap-6 my-6">{['reports','disputes','verifications','listings','users'].map(tab => <button key={tab}
             className="capitalize text-indigo-700" aria-pressed={view===tab} onClick={()=>{setView(tab);setPage(1);}}>{tab}</button>)}</div>
         {error && <p role="alert" className="text-red-700">{error} <button onClick={()=>setRevision(r=>r+1)}>Retry</button></p>}
         {result?.view !== view || result?.page !== page ? !error && <p>Loading records…</p> : <>
             <p className="mb-4 text-gray-500">{result.total} records</p>
             <div className="space-y-3">{result.data.map(row => <article key={row._id} className="bg-white border rounded-xl p-4 flex flex-wrap justify-between gap-4">
+                {view === 'verifications' && <div className="w-full">
+                    <p className="font-semibold">{row.legalName} · {row.owner?.username} · {row.status}</p><p>Registration number — {row.registrationNumber}</p>
+                    <PrivateEvidence id={row.document}/>
+                    {row.note&&<p className="mt-2">{row.note}</p>}
+                    {row.status==='pending'&&<form className="mt-3" onSubmit={e=>{e.preventDefault();const form=new FormData(e.currentTarget);action('verifications',row._id,{status:form.get('status'),note:form.get('note')});}}>
+                        <label>Decision<select name="status" className="border rounded-lg p-2 ml-3"><option value="approved">Approve</option><option value="rejected">Reject</option></select></label>
+                        <label className="block mt-2">Review note<textarea required name="note" minLength={5} maxLength={1000} className="block border rounded-lg p-2 w-full mt-1"/></label>
+                        <button disabled={busy} className="text-indigo-700 mt-3">Save decision</button>
+                    </form>}
+                </div>}
                 {view === 'disputes' && <div className="w-full">
                     <p className="font-semibold">{row.author?.username} · {row.status}</p>
                     <p className="whitespace-pre-wrap break-words my-2">{row.reason}</p>

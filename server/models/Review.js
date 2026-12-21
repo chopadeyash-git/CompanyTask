@@ -21,7 +21,12 @@ ReviewSchema.statics.attachRatings = async function (users) {
         { $group: { _id: '$business', average: { $avg: '$stars' }, count: { $sum: 1 } } }
     ]);
     const ratings = new Map(summaries.map(({ _id, average, count }) => [String(_id), { average, count }]));
-    for (const user of businesses) user.rating = ratings.get(String(user._id)) || null;
+    const verified = await require('./Verification').find({ owner: { $in: businesses.map(user => user._id) }, status: 'approved' }).select('owner').lean();
+    const verifiedIds = new Set(verified.map(row => String(row.owner)));
+    for (const user of businesses) {
+        user.rating = ratings.get(String(user._id)) || null;
+        user.verified = verifiedIds.has(String(user._id));
+    }
 };
 
 module.exports = mongoose.model('Review', ReviewSchema);

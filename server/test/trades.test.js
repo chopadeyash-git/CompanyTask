@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/verification', require('../routes/verification'));
     app.use('/recommendations', require('../routes/recommendations'));
     app.use('/wanted', require('../routes/wanted'));
     app.use('/media', require('../routes/media'));
@@ -411,4 +412,20 @@ test('disputes are private to trade participants and administrators resolve them
     assert.equal((await request(sender,'/admin/disputes/'+dispute._id,'PUT',{resolution:'Please arrange return.'})).code,403);
     await request(admin,'/admin/disputes/'+dispute._id,'PUT',{resolution:'Both parties agreed to arrange a return.'});
     assert.equal((await request(receiver,path)).data.status,'resolved');
+});
+
+test('verification needs an owned private document and admin review before a badge appears',async()=>{
+    const media=await require('../models/Media').create({owner:sender._id,private:true,bytes:Buffer.from('fixture'),type:'image/png'});
+    const body={legalName:'Acorn Business',registrationNumber:'ABC-123',document:media.id};
+    assert.equal((await request(other,'/verification/me','POST',body)).code,400);
+    const submitted=await request(sender,'/verification/me','POST',body);
+    assert.equal(submitted.code,201);
+    assert.equal((await request(sender,'/businesses/'+sender.id)).data.verified,false);
+    const admin=await User.findOne({role:'admin'});
+    assert.equal((await request(sender,'/admin/verifications/'+submitted.data._id,'PUT',{status:'approved',note:'Reviewed document'})).code,403);
+    await request(admin,'/admin/verifications/'+submitted.data._id,'PUT',{status:'approved',note:'Reviewed registration document'});
+    const profile=(await request(other,'/businesses/'+sender.id)).data;
+    assert.equal(profile.verified,true);
+    assert.equal(profile.registrationNumber,undefined);
+    assert.equal(profile.document,undefined);
 });
