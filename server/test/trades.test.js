@@ -372,3 +372,18 @@ test('recommendations exclude own and unavailable stock and explain mutual needs
     assert.ok(match.reasons.some(reason=>reason.includes('also wants')));
     assert.ok(response.data.every(row=>row.listing.owner._id!==sender.id&&row.listing.status==='available'));
 });
+
+test('delivery schedules require an accepted trade and confirmation from the other partner',async()=>{
+    const trade=(await propose(sender,await item(sender),await item(receiver))).data;
+    const path='/trades/'+trade._id+'/schedule';
+    const schedule={at:new Date(Date.now()+86400000).toISOString(),method:'pickup',address:'Test warehouse'};
+    assert.equal((await request(sender,path,'PUT',schedule)).code,409);
+    await change(receiver,trade,'accepted');
+    assert.equal((await request(other,path,'PUT',schedule)).code,404);
+    const proposed=await request(sender,path,'PUT',schedule);
+    assert.equal(proposed.code,200);
+    const revision=proposed.data.schedule.revision;
+    assert.equal((await request(sender,path+'/confirm','PUT',{revision})).code,409);
+    assert.equal((await request(receiver,path+'/confirm','PUT',{revision:'old'})).code,409);
+    assert.equal((await request(receiver,path+'/confirm','PUT',{revision})).data.schedule.confirmed,true);
+});

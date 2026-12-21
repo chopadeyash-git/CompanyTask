@@ -16,6 +16,11 @@ const TradeSchema = new mongoose.Schema({
         ref: 'Listing',
         required: true
     },
+    schedule: {
+        at: Date, method: String, address: String, notes: String,
+        proposedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        confirmed: Boolean, revision: String
+    },
     initiatorItems: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Listing' }],
     receiverItems: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Listing' }],
     counteroffers: [{

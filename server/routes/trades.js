@@ -21,6 +21,7 @@ const tradeSchema = Joi.object({
 
 router.use(protect);
 router.use(conversations.router);
+router.use(require("./tradeExtras"));
 
 router.post('/', async (req, res) => {
     const { error, value } = tradeSchema.validate(req.body);
