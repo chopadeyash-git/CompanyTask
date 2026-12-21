@@ -337,12 +337,22 @@ MIT
 - **Wishlist** saves other businesses' listings to your account.
 - **Marketplace filters** support literal keyword search, category, condition, city or region, value range, sorting and pagination. Filter state is kept in the URL.
 - **Business profiles** include company name, industry, location, website, description, reviews and available listings. Use **My profile** to edit your own.
-- **Counteroffers** let the recipient of a pending offer substitute a different available item they own. The other business becomes the recipient and decides whether to accept. The inbox keeps counteroffer history.
+- **Counteroffers** let the recipient of a pending offer replace their side with a different available item they own. The other business becomes the recipient and decides whether to accept. Existing offered bundles remain intact on the other side. The inbox keeps counteroffer history.
 - **Admin dashboard** allows existing administrators to suspend or restore standard accounts, hide or restore listings, and resolve listing reports. Users can report a listing from its detail page.
 
 New registrations always create standard accounts. Admin access must be assigned by the database operator to an existing account. Existing administrator accounts keep their role. Hidden listings cannot be discovered or accepted in new trades. Existing accepted trades retain their history and completion flow.
 
-Medium-priority work remains on hold, including multiple-item trades, image uploads, wanted listings, recommendations based on business needs, delivery scheduling, proposal expiry, disputes, business verification, and analytics or exports.
+The medium-priority features are implemented.
+
+- Trades support up to 10 items on each side, with bundle totals and reservations for every item.
+- Listing photos can be uploaded as JPEG, PNG or WebP images up to 2 MB. Images are stored in MongoDB.
+- Wanted listings collect requests and responses from businesses with available inventory.
+- Recommendations use open wanted categories, location, mutual category needs and estimated value similarity. The page explains the matching factors and considers the newest 200 eligible listings.
+- Accepted trades can have a pickup or delivery schedule proposed by either partner and confirmed by the other. Times display in the viewer's local timezone. This coordinates delivery and does not book a shipping provider.
+- Proposals can have an optional deadline. Expiry is checked on trade requests and every minute while the API is running. Accepted trades do not expire.
+- Accepted or completed trades can have one dispute with up to three private evidence images. Participants track the case and administrators record a resolution. Resolution does not automatically change inventory or reverse a completed exchange.
+- Businesses can submit a registration number and private document image for portal administrator review. An approval displays a verified badge. This is a manual portal review.
+- Analytics shows account trade counts, inventory states, estimated values exchanged and completed trades by month. CSV exports contain only the current business's trades. Historical deleted listings may have missing values.
 
 ### Additional API routes
 

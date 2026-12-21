@@ -269,6 +269,9 @@ const seedDB = async () => {
         await Notification.deleteMany();
         await SavedListing.deleteMany();
         await Report.deleteMany();
+        for (const name of ['Media', 'Wanted', 'Dispute', 'Verification']) {
+            await require('./models/' + name).deleteMany();
+        }
 
         // 1. Incoming Trade: Someone wants Demo User's item
         const demoUserItems = createdListings.filter(l => l.owner.toString() === demoUser._id.toString());

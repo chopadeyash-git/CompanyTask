@@ -80,4 +80,6 @@ The high-priority feature set includes an owner inventory dashboard, account wis
 
 Only the current business can edit its profile or view its inventory, saved items and notifications. A counteroffer changes the decision-maker and preserves a history of previous counteroffers. Administrators can suspend standard accounts, moderate listing visibility and resolve reports. Registration does not grant administrator privileges.
 
-Medium-priority features remain deferred pending further instruction.
+Medium-priority features include multiple-item exchanges, image uploads, wanted requests, recommendations, partner-confirmed schedules, proposal deadlines, trade disputes, document review for business verification and account analytics with CSV export.
+
+Private evidence and verification images must be restricted to their owner and administrators. Evidence attached to a dispute is also visible to the other participant. Verification information must not be exposed through public business profiles.

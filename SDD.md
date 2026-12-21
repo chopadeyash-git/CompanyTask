@@ -113,3 +113,34 @@ Marketplace filtering happens before pagination, with stable sorting by document
 Counteroffers update the current trade using a version condition. They swap the initiator and receiver, substitute the offered listing and append a history entry. Acceptance also checks the version before committing the reservation.
 
 Admin routes check the stored user role on each request. Public registration only permits standard users. Account suspension is checked by authentication middleware, and hidden listings are excluded from discovery and new trade acceptance.
+
+
+### 7. Trade and business extensions
+
+Trade documents retain the original primary listing fields for compatibility and add item arrays for each side. Reservation, cancellation and completion operate on all items. Counteroffers replace one side and preserve the other side's bundle.
+
+Schedules store the proposed date, method, address, notes, proposing user and revision. The other participant confirms that revision. Expiry uses an indexed pending-status and deadline query, with conditional updates so accepted offers cannot be expired.
+
+Images are stored as MongoDB buffers with a detected image type, owner and privacy flag. Disputes refer to a trade, opening participant and private image evidence. Verification records reference the business and private document and track the administrator's review decision.
+
+Recommendations rank eligible available listings using wanted categories, location, mutual needs and estimated value similarity. Analytics scopes trade and inventory queries to the authenticated business and escapes CSV cells.
+
+### Additional endpoints
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/media` | Upload base64 image data with an optional private flag |
+| `GET /api/media/:id` | Serve image with access checks for private documents |
+| `GET /api/wanted` | List open requests or the current user's requests with mine=true |
+| `POST /api/wanted` | Publish a request |
+| `POST /api/wanted/:id/respond` | Offer an owned listing |
+| `PUT /api/wanted/:id/close` | Close an owned request |
+| `GET /api/recommendations` | Explain and rank matching inventory |
+| `PUT /api/trades/:id/schedule` | Propose pickup or delivery details |
+| `PUT /api/trades/:id/schedule/confirm` | Confirm the proposed revision |
+| `GET, POST /api/trades/:id/dispute` | Track or open a case |
+| `GET, POST /api/verification/me` | Track or submit verification |
+| `GET /api/analytics` | Account metrics |
+| `GET /api/analytics/export` | Account trade CSV |
+
+The existing administrator collection routes also support disputes and verifications.
