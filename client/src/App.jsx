@@ -8,6 +8,7 @@ import Home from './pages/Home';
 import Inventory from './pages/Inventory';
 import Wishlist from './pages/Wishlist';
 import Business from './pages/Business';
+import Analytics from './pages/Analytics';
 import Recommendations from './pages/Recommendations';
 import Wanted from './pages/Wanted';
 import Admin from './pages/Admin';
@@ -38,6 +39,7 @@ function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Home />} />
+            <Route path="/analytics" element={<Analytics />} />
             <Route path="/recommendations" element={<Recommendations />} />
             <Route path="/wanted" element={<Wanted />} />
             <Route path="/admin" element={<Admin />} />

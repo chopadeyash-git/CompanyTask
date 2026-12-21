@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/analytics', require('../routes/analytics'));
     app.use('/verification', require('../routes/verification'));
     app.use('/recommendations', require('../routes/recommendations'));
     app.use('/wanted', require('../routes/wanted'));
@@ -428,4 +429,15 @@ test('verification needs an owned private document and admin review before a bad
     assert.equal(profile.verified,true);
     assert.equal(profile.registrationNumber,undefined);
     assert.equal(profile.document,undefined);
+});
+
+test('analytics and CSV export contain only the current business trades',async()=>{
+    const stranger=await User.create({username:'new-business',email:'newbusiness@test.com',password:randomUUID()});
+    const summary=await request(sender,'/analytics');
+    assert.ok(summary.data.completed>0);
+    assert.equal(summary.data.total,(await request(sender,'/trades')).data.length);
+    assert.equal((await request(stranger,'/analytics')).data.total,0);
+    const csv=await fetch(origin+'/analytics/export',{headers:{Authorization:'Bearer '+stranger.getSignedJwtToken()}});
+    assert.match(csv.headers.get('content-type'),/text\/csv/);
+    assert.equal((await csv.text()).split('\r\n').length,1);
 });
