@@ -23,7 +23,10 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
     const partner = incoming ? trade.initiator : trade.receiver;
     const receive = incoming ? trade.listingInitiator : trade.listingReceiver;
     const give = incoming ? trade.listingReceiver : trade.listingInitiator;
-    const available = give?.status === 'available' && receive?.status === 'available';
+    const giveItems = (incoming ? trade.receiverItems : trade.initiatorItems)?.length ? (incoming ? trade.receiverItems : trade.initiatorItems) : [give];
+    const receiveItems = (incoming ? trade.initiatorItems : trade.receiverItems)?.length ? (incoming ? trade.initiatorItems : trade.receiverItems) : [receive];
+    const available = [...giveItems,...receiveItems].every(item => item?.status === 'available');
+    const total = items => ({ estimatedValue: items.reduce((sum,item) => sum + (item?.estimatedValue || 0),0) });
     const confirmed = trade.confirmedBy?.includes(userId);
     const pending = trade.status === 'pending';
     const accepted = trade.status === 'accepted';
@@ -53,9 +56,9 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
             </header>
             <div className="px-5 sm:px-6 py-5 space-y-4">
                 <div className="flex flex-col sm:flex-row gap-3 sm:gap-8 sm:items-center">
-                    <TradeItem item={give} label="You give" />
+                    <div className="flex-1 space-y-3">{giveItems.map((item,i) => <TradeItem key={item?._id || i} item={item} label="You give" />)}</div>
                     <ArrowRightLeft size={20} className="text-indigo-400 rotate-90 sm:rotate-0 ml-5 sm:ml-0" />
-                    <TradeItem item={receive} label="You receive" />
+                    <div className="flex-1 space-y-3">{receiveItems.map((item,i) => <TradeItem key={item?._id || i} item={item} label="You receive" />)}</div>
                 </div>
                 {trade.message && (
                     <p className="text-sm text-gray-600 break-words whitespace-pre-wrap border-l-2 border-indigo-200 pl-3">
@@ -79,7 +82,7 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
                 {pending && !available && <p className="text-sm text-amber-800">A listing is unavailable. This offer can’t be accepted right now.</p>}
             </div>
             <footer className="px-5 sm:px-6 py-4 border-t border-gray-100 flex flex-wrap gap-3 items-center justify-between">
-                <ValueComparison give={give} receive={receive} />
+                <ValueComparison give={total(giveItems)} receive={total(receiveItems)} />
                 {pending && (
                     <div className="flex gap-2">
                         {incoming ? (

@@ -321,3 +321,17 @@ test('admin moderation requires admin role, hides listings and blocks suspended 
     await request(admin, '/admin/listings/' + listing.id, 'PUT', { hidden: false });
     assert.equal((await request(sender, '/listings/' + listing.id)).code, 200);
 });
+
+test('bundled trades reserve and complete every item, including conflict checks on secondary items', async () => {
+    const mine = [await item(sender), await item(sender)];
+    const theirs = [await item(receiver), await item(receiver)];
+    const result = await request(sender, '/trades', 'POST', { initiatorItems: mine.map(i=>i.id), receiverItems: theirs.map(i=>i.id) });
+    assert.equal(result.code, 201);
+    const competing = (await propose(other, await item(other), theirs[1])).data;
+    await change(receiver, result.data, 'accepted');
+    assert.equal((await change(receiver, competing, 'accepted')).code, 409);
+    for (const listing of [...mine,...theirs]) assert.equal((await Listing.findById(listing.id)).status, 'pending');
+    await change(sender, result.data, 'completed');
+    await change(receiver, result.data, 'completed');
+    for (const listing of [...mine,...theirs]) assert.equal((await Listing.findById(listing.id)).status, 'traded');
+});

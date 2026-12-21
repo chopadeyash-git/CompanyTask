@@ -16,6 +16,8 @@ const TradeSchema = new mongoose.Schema({
         ref: 'Listing',
         required: true
     },
+    initiatorItems: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Listing' }],
+    receiverItems: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Listing' }],
     counteroffers: [{
         author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         offeredTitle: String,

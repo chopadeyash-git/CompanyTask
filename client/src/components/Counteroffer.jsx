@@ -23,7 +23,7 @@ function CounterForm({ trade, onSent, close }) {
         finally { setBusy(false); }
     }
     return <form onSubmit={submit} className="space-y-3 mt-3 text-sm">
-        <p>Offer a different item you own for {trade.listingInitiator?.title || 'their item'}. Your partner will decide whether to accept.</p>
+        <p>Replace your side of the trade with one different item. You will receive all items currently offered by your partner. Your partner will decide whether to accept.</p>
         {!items && !error && <p>Loading inventory…</p>}
         {items?.length === 0 && <p>You need another available listing to counter this offer.</p>}
         {!!items?.length && <>

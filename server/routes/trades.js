@@ -9,16 +9,15 @@ const Listing = require('../models/Listing');
 const Joi = require('joi');
 const { protect } = require('../middleware/auth');
 
+const { side, all, involving } = require('../services/tradeItems');
 const objectId = Joi.string().hex().length(24).required();
 const tradeSchema = Joi.object({
-    listingReceiverId: objectId,
-    listingInitiatorId: objectId,
+    listingReceiverId: objectId.optional(),
+    listingInitiatorId: objectId.optional(),
+    receiverItems: Joi.array().items(objectId).min(1).max(10).unique(),
+    initiatorItems: Joi.array().items(objectId).min(1).max(10).unique(),
     message: Joi.string().trim().max(1000).allow('')
-}).required();
-
-const involving = ids => ({
-    $or: [{ listingInitiator: { $in: ids } }, { listingReceiver: { $in: ids } }]
-});
+}).xor('listingReceiverId', 'receiverItems').xor('listingInitiatorId', 'initiatorItems').required();
 
 router.use(protect);
 router.use(conversations.router);
@@ -27,29 +26,27 @@ router.post('/', async (req, res) => {
     const { error, value } = tradeSchema.validate(req.body);
     if (error) return res.status(400).json({ success: false, error: error.details[0].message });
 
-    const { listingReceiverId, listingInitiatorId, message } = value;
+    const offeredIds = value.initiatorItems || [value.listingInitiatorId];
+    const requestedIds = value.receiverItems || [value.listingReceiverId];
     const [requested, offered] = await Promise.all([
-        Listing.findById(listingReceiverId),
-        Listing.findById(listingInitiatorId)
+        Listing.find({ _id: { $in: requestedIds } }),
+        Listing.find({ _id: { $in: offeredIds } })
     ]);
-    if (!requested || !offered) return res.status(404).json({ success: false, error: 'Listing not found' });
-    if (!offered.owner.equals(req.user._id) || requested.owner.equals(req.user._id)) {
-        return res.status(403).json({ success: false, error: 'Offer your own item for another business’s listing.' });
+    if (requested.length !== requestedIds.length || offered.length !== offeredIds.length) return res.status(404).json({ error: 'Listing not found.' });
+    const owner = requested[0].owner;
+    if (offered.some(item => !item.owner.equals(req.user._id)) || owner.equals(req.user._id) ||
+        requested.some(item => !item.owner.equals(owner))) return res.status(403).json({ error: 'Items must belong to the two trading businesses.' });
+    if ([...offered, ...requested].some(item => item.hidden || item.status !== 'available') ||
+        await Trade.exists({ ...involving([...offeredIds, ...requestedIds]), status: 'accepted' })) {
+        return res.status(409).json({ error: 'Every item must be available.' });
     }
-    if (requested.hidden || offered.hidden || requested.status !== 'available' || offered.status !== 'available' ||
-        await Trade.exists({ ...involving([requested._id, offered._id]), status: 'accepted' })) {
-        return res.status(409).json({ success: false, error: 'Both items must be available.' });
-    }
-
     const trade = await Trade.create({
-        initiator: req.user._id,
-        receiver: requested.owner,
-        listingInitiator: offered._id,
-        listingReceiver: requested._id,
-        message
+        initiator: req.user._id, receiver: owner,
+        listingInitiator: offeredIds[0], listingReceiver: requestedIds[0],
+        initiatorItems: offeredIds, receiverItems: requestedIds, message: value.message
     });
-    await Notification.send(requested.owner, trade._id, 'New trade proposal received.');
-    conversations.notify(requested.owner);
+    await Notification.send(owner, trade._id, 'New trade proposal received.');
+    conversations.notify(owner);
     res.status(201).json({ success: true, data: trade });
 });
 
@@ -65,19 +62,20 @@ router.post('/:id/counteroffer', async (req, res) => {
     if (trade.status !== 'pending') return res.status(409).json({ error: 'Only pending offers can be countered.' });
     const [replacement, requested] = await Promise.all([
         Listing.findOne({ _id: value.listingId, owner: req.user._id, status: 'available', hidden: { $ne: true } }),
-        Listing.findOne({ _id: trade.listingInitiator, owner: trade.initiator, status: 'available', hidden: { $ne: true } })
+        Listing.find({ _id: { $in: side(trade, 'initiator') }, owner: trade.initiator, status: 'available', hidden: { $ne: true } })
     ]);
-    if (!replacement || !requested || replacement._id.equals(trade.listingReceiver)) {
+    if (!replacement || requested.length !== side(trade, 'initiator').length || replacement._id.equals(trade.listingReceiver)) {
         return res.status(409).json({ error: 'Choose a different available item. Both items must be available.' });
     }
     const data = await Trade.findOneAndUpdate({ _id: trade._id, status: 'pending', __v: trade.__v }, {
         $set: {
             initiator: trade.receiver, receiver: trade.initiator,
-            listingInitiator: replacement._id, listingReceiver: requested._id,
+            listingInitiator: replacement._id, listingReceiver: requested[0]._id,
+            initiatorItems: [replacement._id], receiverItems: requested.map(item => item._id),
             message: value.message || '', updatedAt: new Date()
         },
         $inc: { __v: 1 },
-        $push: { counteroffers: { author: req.user._id, offeredTitle: replacement.title, requestedTitle: requested.title, message: value.message || '' } }
+        $push: { counteroffers: { author: req.user._id, offeredTitle: replacement.title, requestedTitle: requested.map(item => item.title).join(", "), message: value.message || '' } }
     }, { new: true });
     if (!data) return res.status(409).json({ error: 'This offer changed. Refresh before countering.' });
     await Notification.send(trade.initiator, trade._id, 'Your partner sent a counteroffer.');
@@ -102,7 +100,7 @@ router.get('/', async (req, res) => {
         $or: [{ initiator: req.user.id }, { receiver: req.user.id }]
     })
         .populate('initiator receiver', 'username email')
-        .populate('listingInitiator listingReceiver', 'title images estimatedValue status')
+        .populate('listingInitiator listingReceiver initiatorItems receiverItems', 'title images estimatedValue status')
         .sort({ updatedAt: -1, _id: -1 }).lean();
 
     const ids = trades.map(trade => trade._id);
@@ -126,10 +124,8 @@ router.get('/', async (req, res) => {
 
 // Conditional writes also work with the standalone MongoDB used for local development.
 async function acceptTrade(trade) {
-    const items = [
-        { _id: trade.listingInitiator, owner: trade.initiator },
-        { _id: trade.listingReceiver, owner: trade.receiver }
-    ];
+    const items = ['initiator', 'receiver'].flatMap(name =>
+        side(trade, name).map(_id => ({ _id, owner: trade[name] })));
     // Older seed data left items available for already accepted trades.
     if (await Trade.exists({ ...involving(items.map(item => item._id)), status: 'accepted' })) return null;
 
@@ -168,7 +164,7 @@ async function confirmExchange(trade, userId) {
         { new: true, updatePipeline: true }
     );
     if (updated?.status === 'completed') {
-        const ids = [trade.listingInitiator, trade.listingReceiver];
+        const ids = all(trade);
         await Listing.updateMany({ _id: { $in: ids } }, { status: 'traded' });
         await Trade.updateMany({ ...involving(ids), status: 'pending' }, {
             status: 'cancelled', updatedAt: new Date()
@@ -206,7 +202,7 @@ router.put('/:id', async (req, res) => {
         );
         if (updated && trade.status === 'accepted') {
             await Listing.updateMany({
-                _id: { $in: [trade.listingInitiator, trade.listingReceiver] }, status: 'pending'
+                _id: { $in: all(trade) }, status: 'pending'
             }, { status: 'available' });
         }
     }
