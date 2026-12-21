@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/media', require('../routes/media'));
     app.use('/admin', require('../routes/admin'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + server.address().port;
@@ -334,4 +335,15 @@ test('bundled trades reserve and complete every item, including conflict checks 
     await change(sender, result.data, 'completed');
     await change(receiver, result.data, 'completed');
     for (const listing of [...mine,...theirs]) assert.equal((await Listing.findById(listing.id)).status, 'traded');
+});
+
+test('image upload validates types and protects private documents', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    const publicImage = await request(sender, '/media', 'POST', { data: png });
+    assert.equal(publicImage.code, 201);
+    assert.equal((await fetch(origin + '/media/' + publicImage.id)).headers.get('content-type'), 'image/png');
+    assert.equal((await request(sender, '/media', 'POST', { data: Buffer.from('<svg/>').toString('base64') })).code, 400);
+    const secret = await request(sender, '/media', 'POST', { data: png, private: true });
+    assert.equal((await fetch(origin + '/media/' + secret.id)).status, 401);
+    assert.equal((await fetch(origin + '/media/' + secret.id, { headers: { Authorization:'Bearer '+other.getSignedJwtToken() } })).status, 403);
 });

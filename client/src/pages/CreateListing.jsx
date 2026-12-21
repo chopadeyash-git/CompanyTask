@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../api/axios';
+import ImageUpload from '../components/ImageUpload';
 import { useNavigate } from 'react-router-dom';
 import { PlusCircle, ArrowLeft } from 'lucide-react';
 
@@ -46,6 +47,8 @@ const CreateListing = () => {
                 {error && <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-6 rounded-r-lg">{error}</div>}
 
                 <form onSubmit={handleSubmit} className="bg-white shadow-xl rounded-2xl p-8 space-y-6 border border-gray-100">
+                    <ImageUpload onUploaded={url => setFormData(current => ({...current, images:url}))} />
+                    {formData.images && <img src={formData.images} alt="Listing preview" className="h-32 object-contain rounded-lg" />}
                     <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
                         <input
