@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import PrivateEvidence from '../components/PrivateEvidence';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 
@@ -28,12 +29,21 @@ export default function Admin() {
     if (user.role !== 'admin') return <p className="p-8">Administrator access required.</p>;
     return <main className="max-w-5xl mx-auto p-6">
         <h1 className="text-3xl font-bold">Admin dashboard</h1>
-        <div className="flex gap-6 my-6">{['reports','listings','users'].map(tab => <button key={tab}
+        <div className="flex gap-6 my-6">{['reports','disputes','listings','users'].map(tab => <button key={tab}
             className="capitalize text-indigo-700" aria-pressed={view===tab} onClick={()=>{setView(tab);setPage(1);}}>{tab}</button>)}</div>
         {error && <p role="alert" className="text-red-700">{error} <button onClick={()=>setRevision(r=>r+1)}>Retry</button></p>}
         {result?.view !== view || result?.page !== page ? !error && <p>Loading records…</p> : <>
             <p className="mb-4 text-gray-500">{result.total} records</p>
             <div className="space-y-3">{result.data.map(row => <article key={row._id} className="bg-white border rounded-xl p-4 flex flex-wrap justify-between gap-4">
+                {view === 'disputes' && <div className="w-full">
+                    <p className="font-semibold">{row.author?.username} · {row.status}</p>
+                    <p className="whitespace-pre-wrap break-words my-2">{row.reason}</p>
+                    {row.evidence.map(id=><PrivateEvidence key={id} id={id}/>)}
+                    {row.resolution?<p className="mt-3">{row.resolution}</p>:<form className="mt-3" onSubmit={e=>{e.preventDefault();action('disputes',row._id,{resolution:new FormData(e.currentTarget).get('resolution')});}}>
+                        <label>Resolution<textarea name="resolution" required minLength={10} maxLength={2000} className="block w-full border p-3 rounded-lg mt-1"/></label>
+                        <button disabled={busy} className="text-indigo-700 mt-2">Resolve dispute</button>
+                    </form>}
+                </div>}
                 {view === 'users' && <>
                     <div><p className="font-semibold">{row.username}</p><p>{row.email} · {row.role} · {row.suspended ? 'Suspended' : 'Active'}</p></div>
                     {row.role === 'user' && <button disabled={busy} className="text-indigo-700" onClick={()=>action('users',row._id,{suspended:!row.suspended})}>{row.suspended ? 'Restore access' : 'Suspend access'}</button>}

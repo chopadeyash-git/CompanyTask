@@ -397,3 +397,18 @@ test('expired proposals cannot be accepted and leave inventory available',async(
     assert.equal((await Listing.findById(offered.id)).status,'available');
     assert.equal((await request(sender,'/trades','POST',{listingInitiatorId:offered.id,listingReceiverId:requested.id,expiresAt:'2000-01-01T00:00:00Z'})).code,400);
 });
+
+test('disputes are private to trade participants and administrators resolve them',async()=>{
+    const trade=(await propose(sender,await item(sender),await item(receiver))).data;
+    await change(receiver,trade,'accepted');
+    const path='/trades/'+trade._id+'/dispute';
+    assert.equal((await request(other,path)).code,404);
+    assert.equal((await request(sender,path,'POST',{reason:'The condition does not match the listing.'})).code,201);
+    assert.equal((await request(receiver,path)).data.status,'open');
+    assert.equal((await request(receiver,path,'POST',{reason:'A second complaint on the same trade.'})).code,409);
+    const admin=await User.findOne({role:'admin'});
+    const dispute=(await request(receiver,path)).data;
+    assert.equal((await request(sender,'/admin/disputes/'+dispute._id,'PUT',{resolution:'Please arrange return.'})).code,403);
+    await request(admin,'/admin/disputes/'+dispute._id,'PUT',{resolution:'Both parties agreed to arrange a return.'});
+    assert.equal((await request(receiver,path)).data.status,'resolved');
+});

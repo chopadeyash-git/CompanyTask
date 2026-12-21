@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import TradeChat from './TradeChat';
+import TradeDispute from './TradeDispute';
 import TradeSchedule from './TradeSchedule';
 import Counteroffer from './Counteroffer';
 import TradeReview from './TradeReview';
@@ -128,6 +129,7 @@ export default function TradeCard({ trade, userId, onAction, busy, onMessage, on
                     </div>)}
                 </details>
             )}
+            <TradeDispute trade={trade} />
             <TradeSchedule trade={trade} userId={userId} onRefresh={onRefresh} />
             <TradeChat trade={trade} userId={userId} partner={partner?.username || 'Former member'} onSend={onMessage} />
             {trade.status === 'completed' && partner && (

@@ -27,8 +27,11 @@ router.get('/:id', async (req, res, next) => {
         res.send(media.bytes);
     }
     if (!media.private) return send();
-    await protect(req, res, () => {
-        if (!media.owner.equals(req.user._id) && req.user.role !== 'admin') return res.status(403).end();
+    await protect(req, res, async () => {
+        if (!media.owner.equals(req.user._id) && req.user.role !== 'admin') {
+            const dispute=await require('../models/Dispute').findOne({evidence:media._id}).populate('trade','initiator receiver');
+            if(!dispute?.trade || ![dispute.trade.initiator,dispute.trade.receiver].some(id=>id.equals(req.user._id)))return res.status(403).end();
+        }
         send();
     });
 });
