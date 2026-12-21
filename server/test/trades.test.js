@@ -22,6 +22,7 @@ before(async () => {
     app.use('/notifications', require('../routes/notifications'));
     app.use('/wishlist', require('../routes/wishlist'));
     app.use('/businesses', require('../routes/businesses'));
+    app.use('/wanted', require('../routes/wanted'));
     app.use('/media', require('../routes/media'));
     app.use('/admin', require('../routes/admin'));
     await new Promise(resolve => { server = app.listen(0, '127.0.0.1', resolve); });
@@ -346,4 +347,16 @@ test('image upload validates types and protects private documents', async () => 
     const secret = await request(sender, '/media', 'POST', { data: png, private: true });
     assert.equal((await fetch(origin + '/media/' + secret.id)).status, 401);
     assert.equal((await fetch(origin + '/media/' + secret.id, { headers: { Authorization:'Bearer '+other.getSignedJwtToken() } })).status, 403);
+});
+
+test('wanted requests accept owned inventory and keep other responses private',async()=>{
+    const wanted=(await request(sender,'/wanted','POST',{title:'Need desks',category:'Furniture'})).data;
+    const listing=await item(receiver);
+    assert.equal((await request(other,'/wanted/'+wanted._id+'/respond','POST',{listingId:listing.id})).code,400);
+    assert.equal((await request(receiver,'/wanted/'+wanted._id+'/respond','POST',{listingId:listing.id})).code,200);
+    assert.equal((await request(sender,'/wanted?mine=true')).data[0].responses.length,1);
+    assert.equal((await request(other,'/wanted')).data[0].responses.length,0);
+    assert.equal((await request(other,'/wanted/'+wanted._id+'/close','PUT')).code,404);
+    await request(sender,'/wanted/'+wanted._id+'/close','PUT');
+    assert.equal((await request(other,'/wanted')).data.length,0);
 });
