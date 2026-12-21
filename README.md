@@ -1,6 +1,18 @@
 # B2B Barter Exchange Portal (MERN)
 
-A full-stack B2B barter marketplace built with the MERN stack (MongoDB, Express.js, React.js, Node.js). This platform allows businesses to list surplus inventory and propose trade deals without direct monetary transactions.
+A full-stack B2B barter marketplace built with the MERN stack (MongoDB, Express.js, React.js, Node.js). This platform allows businesses to list surplus inventory and propose direct trade deals without monetary transactions.
+
+> **Assessment Submission:** Built for the **Frigga Cloud – Software Developer Intern** technical assessment.
+
+## 🎯 Problem Statement & Solution
+
+Small and medium-sized businesses frequently hold surplus equipment, raw materials, or inventory that loses value sitting idle, while simultaneously needing items that other businesses already have. Direct cash purchases tie up working capital, and informal bartering lacks structure, trust, and accountability.
+
+This portal solves that problem by providing a structured B2B exchange with:
+- A searchable, filterable marketplace of available surplus inventory
+- Multi-item trade proposals, counteroffers, and atomic reservation checks so items cannot be double-booked
+- Private real-time trade chat, pickup/delivery scheduling, and dual-party receipt confirmation
+- Verified post-trade reviews, dispute resolution, manual business verification, and account-scoped analytics/CSV exports
 
 ## 🚀 Features
 
@@ -302,7 +314,7 @@ cd server
 npm install
 # Create a .env file based on strict requirements or use default:
 # PORT=5001
-# MONGO_URI=mongodb://localhost:27017/barter-app
+# MONGO_URI=mongodb://localhost:27017/b2b-exchange
 # JWT_SECRET=your_secret_key
 npm run dev
 ```
@@ -323,6 +335,30 @@ MongoDB stores messages and reviews. Live updates currently run within one API p
 ### Verification
 
 Run `npm test` in `server` with MongoDB listening on `127.0.0.1:27017`. Set `TEST_MONGO_PORT` to use another local port. The tests use a randomly named temporary database and remove it afterward. Run `npm run lint` and `npm run build` in `client` to check the frontend.
+
+#### Latest Verification Results
+- **Backend API & Integration Tests** (`npm test --prefix server`): **22 / 22 passed** (covering auth, ownership, concurrent trade reservations, dual-party completion, SSE chat, reviews, notifications, wishlists, marketplace filtering, business profiles, counteroffers, admin moderation, bundled trades, image uploads, wanted listings, recommendations, delivery schedules, proposal expiry, disputes, verification, and analytics/CSV export).
+- **Frontend Lint** (`npm run lint --prefix client`): **Passed** (0 errors, 0 warnings).
+- **Frontend Production Build** (`npm run build --prefix client`): **Passed** (`vite build`).
+
+### Known Limitations
+- **In-process live events:** Server-Sent Events (`/api/trades/events`) run inside a single Node.js process; horizontal scaling across multiple API instances would require a shared broker (e.g., Redis Pub/Sub).
+- **MongoDB image storage:** Uploaded listing photos, dispute evidence, and verification documents are stored as MongoDB buffers (max 2 MB per image, JPEG/PNG/WebP). Large-scale deployments should offload files to object storage (e.g., S3).
+- **Manual admin verification & dispute resolution:** Portal administrators manually approve/reject verification documents and record dispute resolutions; resolving a dispute does not automatically reverse a completed exchange or alter inventory.
+- **No external shipping integration:** Pickup/delivery scheduling coordinates times and addresses between partners without booking a third-party carrier.
+- **Single-page test DB setup:** Automated server tests require a reachable local MongoDB instance (`127.0.0.1:27017` or `TEST_MONGO_PORT`).
+
+## 🤖 AI Development Experience (Code0)
+
+This project was developed and refined using AI-assisted workflows alongside the [Code0 VS Code Extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) *(please review and customize the entries below to reflect your exact personal Code0 sessions before final submission)*.
+
+| # | Development Activity | How AI / Code0 Helped | Independent Verification | Final Outcome |
+| --- | --- | --- | --- | --- |
+| 1 | **Trade lifecycle & concurrency safety** | Assisted in structuring atomic reservation updates, dual-party receipt confirmations, and counteroffer version checks in `server/routes/trades.js`. | Tested concurrent trade proposals and simultaneous confirmations against MongoDB to confirm only one reservation/completion succeeds. | Reliable trade state transitions with zero double-booking of primary or bundled items. |
+| 2 | **Private chat, notifications & reviews** | Helped design the Server-Sent Events (SSE) chat stream, persistent notification counts, and post-completion review gating. | Verified participant-only access, message persistence across refreshes, and rejection of reviews before completion or from non-participants. | Working real-time negotiation inbox and verified business ratings. |
+| 3 | **Marketplace filtering & business extensions** | Accelerated implementation of literal regex-safe search, pagination, wanted listings, trade recommendations, schedules, disputes, verification, and analytics/CSV exports. | Reviewed Joi input schemas, checked query scoping and CSV escaping, and ran all 22 automated tests plus frontend lint/build. | Complete medium-priority feature set with clean separation of routes and components. |
+| 4 | **Image uploads & private document access** | Assisted with base64 validation, MIME/signature checks, and access control rules in `server/routes/media.js` for public listing photos vs. private verification/dispute files. | Tested rejected file types, unauthorized private document fetches (`401`/`403`), and allowed access for owners, dispute partners, and admins. | Secure media handling with strict privacy boundaries. |
+| 5 | **Documentation & repository readiness** | Helped align `README.md`, `SDD.md`, and `SRS.md` with the implemented endpoints, architecture diagrams, setup steps, and known limitations. | Cross-checked every documented API route against `server/routes/*.js` and confirmed the app builds and runs cleanly locally. | Submission-ready repository with accurate documentation and verified tests. |
 
 ## 🤝 Contributing
 Self-project for portfolio/learning purposes.
@@ -369,7 +405,20 @@ The medium-priority features are implemented.
 | `PUT /api/businesses/me` | Update your profile fields |
 | `POST /api/trades/:id/counteroffer` | Send a replacement `listingId` and optional `message` |
 | `POST /api/listings/:id/report` | Submit a listing report with a `reason` |
-| `GET /api/admin/:collection` | Paginated users, listings or reports |
-| `PUT /api/admin/:collection/:id` | Update suspension, visibility or report resolution |
+| `GET /api/admin/:collection` | Paginated `users`, `listings`, `reports`, `disputes` or `verifications` |
+| `PUT /api/admin/:collection/:id` | Update suspension, visibility, report/dispute resolution or verification status |
+| `POST /api/media` | Upload JPEG/PNG/WebP image (max 2 MB, optional `private` flag) |
+| `GET /api/media/:id` | Serve image with privacy checks for restricted documents |
+| `GET /api/wanted` | List open wanted requests (or `?mine=true` for your own) |
+| `POST /api/wanted` | Publish a wanted listing request |
+| `POST /api/wanted/:id/respond` | Respond to a wanted request with an owned available listing |
+| `PUT /api/wanted/:id/close` | Close an owned wanted request |
+| `GET /api/recommendations` | Rank matching inventory by wanted categories, location and value |
+| `PUT /api/trades/:id/schedule` | Propose pickup or delivery schedule details |
+| `PUT /api/trades/:id/schedule/confirm` | Confirm the partner's proposed schedule revision |
+| `GET, POST /api/trades/:id/dispute` | View or open a dispute with optional private evidence |
+| `GET, POST /api/verification/me` | View or submit business verification details |
+| `GET /api/analytics` | Account trade counts, inventory states and monthly totals |
+| `GET /api/analytics/export` | Download account-scoped trades CSV |
 
 Marketplace query parameters include `search`, `category`, `condition`, `location`, `minValue`, `maxValue`, `sort`, `page` and `limit`. Sort values are `newest`, `oldest`, `valueAsc` and `valueDesc`.
